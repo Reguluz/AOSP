@@ -1,0 +1,141 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Aosp.Core;
+
+namespace Aosp.LayoutTests;
+
+// Measure and render the application's XAML in memory with deterministic data. No window,
+// tray, startup registration, network, installed plug-in directory or user settings are used.
+internal static class Program
+{
+    private sealed class LayoutApp : App
+    {
+        // Pump only the test dispatcher. Do not activate the launcher or its tray instance.
+        protected override void OnStartup(StartupEventArgs e) { }
+    }
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        var root = Directory.CreateTempSubdirectory("AOSP-layout-");
+        try
+        {
+            var app = new LayoutApp
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown,
+                Resources = new ResourceDictionary { Source = new Uri("/AOSP;component/Theme.xaml", UriKind.Relative) }
+            };
+            var store = new LibraryStore(root.FullName, root.FullName) { InstallDirectory = root.FullName };
+            app.Configure(store, (repo, _) =>
+            {
+                bool suite = repo.Name == "Multi-Compressor";
+                var asset = new ReleaseAsset(suite ? "Suite.zip" : "Iriscope.vst3", repo.Url, suite ? 26020698 : 4576256, null);
+                return Task.FromResult(new PluginRelease(suite ? "0.8.1" : "v1.1", repo.Url, suite, asset, null));
+            });
+            Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
+            var window = new MainWindow(app);
+            window.Render();
+            CheckLayout(window, 1000, 525, "cards", args);
+            var iris = app.Library.Plugins[1];
+            File.WriteAllText(Path.Combine(root.FullName, "Iriscope.vst3"), "test");
+            store.RecordInstall(iris.Repository, "v1.0", root.FullName, ["Iriscope.vst3"]);
+            Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
+            window.SetCompact(true);
+            CheckLayout(window, 812, 460, "rows", args);
+            if (window.Items.Items[1] is not PluginTile { Updating: true, CanAct: true, Action: "更新" })
+                throw new Exception("Incorrect update state");
+            window.SetCompact(false);
+            CheckLayout(window, 812, 460, "small", args);
+            var frame = new DispatcherFrame();
+            var test = Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
+            {
+                try { await CheckQueue(app.Library, window, args); }
+                finally { frame.Continue = false; }
+            }).Task.Unwrap();
+            Dispatcher.PushFrame(frame);
+            test.GetAwaiter().GetResult();
+            Console.WriteLine("PASS WPF layout, update, queue and cancel controls");
+        }
+        finally { root.Delete(true); }
+    }
+
+    private sealed class PartialStream() : MemoryStream(new byte[2_000_000])
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (Position == Length) await Task.Delay(Timeout.Infinite, token);
+            return await base.ReadAsync(buffer, token);
+        }
+    }
+
+    private sealed class HoldDownload : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PartialStream()) });
+    }
+
+    private static async Task CheckQueue(PluginLibrary library, MainWindow window, string[] args)
+    {
+        using var http = new HttpClient(new HoldDownload());
+        var installer = new PluginInstaller(http);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var suite = (PluginTile)window.Items.Items[0];
+        var iris = (PluginTile)window.Items.Items[1];
+        Task<string[]> Start(PluginTile tile) =>
+            library.InstallAsync(installer, tile.Plugin, tile.Plugin.Release!, library.Directory, timeout.Token);
+        var update = Start(iris);
+        while (library.Percent < 35 && !update.IsCompleted) await Task.Delay(10, timeout.Token);
+        if (!suite.CanAct || !iris.CanCancel || !iris.Active || iris.Percent < 35)
+            throw new Exception("Downloading an update blocked an unrelated installation.");
+        var install = Start(suite);
+        window.Render();
+        if (suite.QueuePosition != 1 || !suite.CanCancel) throw new Exception("Missing queued controls");
+        CheckLayout(window, 1000, 525, "queue", args);
+        window.SetCompact(true);
+        CheckLayout(window, 812, 460, "queue-list", args);
+        foreach (var (tile, task) in new[] { (suite, install), (iris, update) })
+        {
+            var button = Buttons(window.Items).Single(b => b.DataContext == tile && b.Content is "取消");
+            if (!button.IsEnabled) throw new Exception("Cancellation disabled");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            try { await task; throw new Exception("Expected cancellation"); }
+            catch (OperationCanceledException) when (!timeout.IsCancellationRequested) { }
+            window.Render();
+            if (tile.Busy || !tile.CanAct || tile.InstallError != null) throw new Exception("Tile stuck after cancellation");
+        }
+        if (library.HasPendingInstalls || !iris.Updating) throw new Exception("Canceled update changed the local version");
+    }
+
+    private static IEnumerable<Button> Buttons(DependencyObject parent)
+    {
+        if (parent is Button button) yield return button;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            foreach (var child in Buttons(VisualTreeHelper.GetChild(parent, i))) yield return child;
+    }
+
+    private static void CheckLayout(MainWindow window, int width, int height, string name, string[] args)
+    {
+        var frame = window.Frame;
+        frame.Measure(new Size(width, height));
+        frame.Arrange(new Rect(0, 0, width, height));
+        frame.UpdateLayout();
+        if (window.Items.Items.Count != 2 || !window.Items.HasItems || window.Items.ActualHeight < 100)
+            throw new Exception($"Missing layout for {name}.");
+        if (args is [var destination])
+        {
+            Directory.CreateDirectory(destination);
+            var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            image.Render(frame);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var output = File.Create(Path.Combine(destination, name + ".png"));
+            encoder.Save(output);
+        }
+    }
+}

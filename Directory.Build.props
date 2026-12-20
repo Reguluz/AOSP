@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>1.1.0</Version>
+    <Company>Alliance of Open-source Sound Plugins</Company>
+    <Product>AOSP</Product>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

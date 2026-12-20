@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Aosp.Core/Aosp.Core.csproj" />
+    <Project Path="src/Aosp/Aosp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Aosp.LayoutTests/Aosp.LayoutTests.csproj" />
+    <Project Path="tests/Aosp.Tests/Aosp.Tests.csproj" />
+  </Folder>
+</Solution>

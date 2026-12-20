@@ -1,0 +1,116 @@
+using System.Security.Cryptography;
+using Aosp.Core;
+
+namespace Aosp.Tests;
+
+public static class StorageTests
+{
+    public static Task RunAsync()
+    {
+        var root = Directory.CreateTempSubdirectory("AOSP-storage-");
+        try
+        {
+            var data = root.CreateSubdirectory("data").FullName;
+            var app = root.CreateSubdirectory("app").FullName;
+            var legacy = Path.Combine(data, "subscriptions.json");
+            const string stale = """["legacy/plugin"]""";
+            File.WriteAllText(legacy, stale);
+            var store = new LibraryStore(data, app);
+            Check(store.SubscriptionsPath == Path.Combine(app, "subscriptions.json"), "subscriptions beside the executable");
+            Subscriptions(store);
+            Check(new LibraryStore(data, app).LoadSubscriptions().Count == 0, "existing empty sidecar survives restart");
+            Check(File.ReadAllText(legacy) == stale, "legacy subscriptions were modified");
+            Versions(root.FullName, data, app);
+            foreach (var file in new[] { "settings.json", "installs.json" })
+                Check(File.Exists(Path.Combine(data, file)) && !File.Exists(Path.Combine(app, file)), $"{file} belongs in user data");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static void Subscriptions(LibraryStore store)
+    {
+        var repos = store.LoadSubscriptions();
+        Check(File.Exists(store.SubscriptionsPath), "missing sidecar was not created");
+        Check(repos.Select(r => r.Key).SequenceEqual(["javelinmaxx/Multi-Compressor", "hachysu/iriscope"]), "default repositories");
+        Throws<InvalidOperationException>(() => store.Add(Repository.Parse("HACHYSU/IRISCOPE")));
+
+        File.WriteAllText(store.SubscriptionsPath, """["someone/custom.git"]""");
+        store.Add(repos[0]);
+        Check(store.LoadSubscriptions().Select(r => r.Key).SequenceEqual(["someone/custom", repos[0].Key]), "respect external edits");
+        store.Remove(Repository.Parse("someone/CUSTOM"));
+        store.Remove(repos[0]);
+        Check(store.LoadSubscriptions().Count == 0, "empty list should not be re-seeded");
+
+        foreach (var invalid in new[] { "[", "null", "[null]", """["invalid"]""", """["a/b","A/B"]""" })
+        {
+            File.WriteAllText(store.SubscriptionsPath, invalid);
+            Throws<InvalidDataException>(() => store.Add(repos[1]));
+            Throws<InvalidDataException>(() => store.Remove(repos[1]));
+            Check(File.ReadAllText(store.SubscriptionsPath) == invalid, "invalid JSON was overwritten");
+        }
+        File.WriteAllText(store.SubscriptionsPath, "[]");
+    }
+
+    private static void Versions(string root, string data, string app)
+    {
+        var store = new LibraryStore(data, app);
+        Check(store.InstallDirectory == @"C:\Program Files\Common Files\VST3", "default VST3 directory");
+        var directory = Directory.CreateDirectory(Path.Combine(root, "音频 插件")).FullName;
+        store.InstallDirectory = directory + "\\";
+        Throws<ArgumentException>(() => store.InstallDirectory = "relative");
+        Throws<ArgumentException>(() => store.InstallDirectory = @"C:\Invalid*");
+        Throws<ArgumentException>(() => store.InstallDirectory = store.SubscriptionsPath);
+        store = new LibraryStore(data, app);
+        Check(store.InstallDirectory == directory, "settings round trip");
+
+        var iriscope = Repository.Parse("hachysu/iriscope");
+        const string file = "Iriscope.vst3";
+        var binary = Path.Combine(directory, file);
+        File.WriteAllBytes(binary, [1, 2, 3]);
+        var digest = "sha256:" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(binary))).ToLowerInvariant();
+        Check(store.GetLocalVersion(iriscope, directory) == "未知", "raw binary without version");
+        Check(store.GetLocalVersion(iriscope, directory, file, digest, "v1.1") == "v1.1", "raw binary matched by digest");
+        Throws<InvalidDataException>(() => store.RecordInstall(iriscope, "v1.1", directory, [@"..\Iriscope.vst3"]));
+        store.RecordInstall(iriscope, "v1.1", directory, [file]);
+        store.InstallDirectory = Path.Combine(root, "other");
+        Check(store.GetLocalVersion(iriscope, store.InstallDirectory) == null, "no cross-directory receipt");
+        Check(store.GetLocalVersion(iriscope, directory) == "v1.1", "original receipt");
+        File.WriteAllBytes(binary, [4, 5]);
+        Check(store.GetLocalVersion(iriscope, directory, file, digest, "v1.1") == "未知", "manually replaced binary");
+        File.Delete(binary);
+        Check(store.GetLocalVersion(iriscope, directory) == null, "deleted binary");
+
+        var suite = Repository.Parse("javelinmaxx/Multi-Compressor");
+        string[] plugins = ["Kuo Stereo.vst3", "Yinyang Compressor.vst3"];
+        foreach (var name in plugins)
+        {
+            var contents = Path.Combine(directory, name, "Contents");
+            var arch = Directory.CreateDirectory(Path.Combine(contents, "x86_64-win")).FullName;
+            var resources = Directory.CreateDirectory(Path.Combine(contents, "Resources")).FullName;
+            File.WriteAllBytes(Path.Combine(arch, name), [1]);
+            File.WriteAllText(Path.Combine(resources, "moduleinfo.json"), """{"Version":"0.8.1","Classes":[{},],}""");
+        }
+        Check(store.GetLocalVersion(Repository.Parse("someone/kuo-stereo"), directory) == "0.8.1", "JUCE moduleinfo with trailing commas");
+        Check(store.GetLocalVersion(suite, directory) == "未知", "partial unmanaged J-Sonic suite");
+        store.RecordInstall(suite, "v2", directory, plugins);
+        Check(store.GetLocalVersion(suite, directory) == "v2", "managed bundles use the release tag");
+        File.Delete(Path.Combine(directory, plugins[0], "Contents", "x86_64-win", plugins[0]));
+        Check(store.GetLocalVersion(suite, directory) == "未知", "partial managed suite");
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+
+    private static void Throws<T>(Action action) where T : Exception
+    {
+        try { action(); }
+        catch (T) { return; }
+        throw new Exception($"Expected {typeof(T).Name}.");
+    }
+}

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>AOSP</AssemblyName>
+    <RootNamespace>Aosp</RootNamespace>
+    <ApplicationIcon>Assets\Aosp.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SubscriptionDefaults>$(MSBuildProjectDirectory)\..\Aosp.Core\subscriptions.json</SubscriptionDefaults>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <ProjectReference Include="..\Aosp.Core\Aosp.Core.csproj" />
+    <Resource Include="Assets\Aosp.ico" />
+    <InternalsVisibleTo Include="Aosp.LayoutTests"/>
+  </ItemGroup>
+  <!-- This is user-editable data. A rebuild or republish must never replace it. -->
+  <Target Name="SeedBuildSubscriptions" AfterTargets="Build">
+    <Copy SourceFiles="$(SubscriptionDefaults)" DestinationFolder="$(TargetDir)"
+          Condition="!Exists('$(TargetDir)subscriptions.json')" />
+  </Target>
+  <Target Name="SeedPublishedSubscriptions" AfterTargets="Publish">
+    <Copy SourceFiles="$(SubscriptionDefaults)" DestinationFolder="$(PublishDir)"
+          Condition="!Exists('$(PublishDir)\subscriptions.json')" />
+  </Target>
+</Project>

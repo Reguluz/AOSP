@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="subscriptions.json" LogicalName="Aosp.Core.subscriptions.json" />
+  </ItemGroup>
+</Project>
