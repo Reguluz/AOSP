@@ -7,7 +7,7 @@ AOSP is a lightweight audio plugin manager that tracks and installs releases fro
 ## Quick Start
 
 - **Windows x64**: Download `win-x64.zip` from [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest), extract it to a writable folder, and run `AOSP.exe` (no .NET runtime required).
-- **macOS (Apple Silicon / Intel)**: Download the matching `macos-*.zip` from [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) and move `AOSP.app` to `/Applications`.
+- **macOS (Apple Silicon / Intel)**: Download the matching `macos-*.zip` from [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) and move `AOSP.app` to `/Applications`. If macOS blocks the first launch because it cannot verify AOSP, check the download source and checksum as described below. Then go to **System Settings → Privacy & Security** and manually select **Open Anyway** for AOSP.
 - **Linux (x64 / arm64)**: Download `linux-*.tar.gz` from [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest), extract it, and run `./AOSP` (or build from source with the .NET 10 SDK via `dotnet run --project src/Aosp.Desktop`).
 
 ### First launch on macOS
