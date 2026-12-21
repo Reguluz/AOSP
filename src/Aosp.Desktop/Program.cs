@@ -88,6 +88,8 @@ public sealed class LibraryWindow : Window
             await Refresh();
         });
         ApplyLanguage();
+        using (var icon = typeof(LibraryWindow).Assembly.GetManifestResourceStream("Aosp.Desktop.Aosp.png"))
+            if (icon != null) Icon = new WindowIcon(icon);
         Width = 860;
         Height = 620;
         MinWidth = 640;

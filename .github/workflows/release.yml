@@ -1,0 +1,124 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override (e.g. 1.2.1); defaults to Directory.Build.props'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Windows tests
+        shell: pwsh
+        run: |
+          dotnet run --project tests/Aosp.Tests
+          dotnet run --project tests/Aosp.DesktopTests
+          dotnet run --project tests/Aosp.LayoutTests
+      - name: Package Windows x64
+        shell: pwsh
+        run: |
+          $argsList = @('scripts/package-release.py', '--targets', 'win-x64', '--output', 'dist-release')
+          if ('${{ inputs.version }}' -ne '') { $argsList += @('--version', '${{ inputs.version }}') }
+          python @argsList
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-win-x64
+          path: dist-release/AOSP-*.zip
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run macOS tests
+        run: |
+          dotnet run --project tests/Aosp.Tests
+          dotnet run --project tests/Aosp.DesktopTests
+      - name: Package macOS arm64 & x64
+        run: |
+          VERSION_ARG=""
+          if [ -n "${{ inputs.version }}" ]; then VERSION_ARG="--version ${{ inputs.version }}"; fi
+          python3 scripts/package-release.py --targets macos-arm64 macos-x64 --output dist-release $VERSION_ARG
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist-release/AOSP-*.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Linux tests
+        run: |
+          ldconfig -p | grep -q libfontconfig || (sudo apt-get update && sudo apt-get install -y libfontconfig1)
+          dotnet run --project tests/Aosp.Tests
+          dotnet run --project tests/Aosp.DesktopTests
+      - name: Package Linux x64 & arm64
+        run: |
+          VERSION_ARG=""
+          if [ -n "${{ inputs.version }}" ]; then VERSION_ARG="--version ${{ inputs.version }}"; fi
+          python3 scripts/package-release.py --targets linux-x64 linux-arm64 --output dist-release $VERSION_ARG
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist-release/AOSP-*.tar.gz
+
+  publish:
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: release
+        run: |
+          LC_ALL=C sha256sum AOSP-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aosp-release-all-platforms
+          path: release/*
+      - name: Attach assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --title "AOSP $TAG" --generate-notes
+          fi

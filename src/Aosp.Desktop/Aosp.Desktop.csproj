@@ -2,9 +2,12 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>AOSP</AssemblyName>
+    <RootNamespace>Aosp.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Aosp.Core/Aosp.Core.csproj" />
+    <EmbeddedResource Include="Assets/Aosp.png" LogicalName="Aosp.Desktop.Aosp.png" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
   </ItemGroup>

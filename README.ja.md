@@ -6,8 +6,9 @@ AOSP は GitHub・GitLab・Codeberg からオーディオプラグインの更�
 
 ## クイックスタート
 
-- **Windows x64**：[GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) から最新の ZIP をダウンロードし、書き込み可能なフォルダへ展開して `AOSP.exe` を実行します（.NET ランタイム不要）。
-- **macOS / Linux**：.NET 10 SDK を導入後、`dotnet run --project src/Aosp.Desktop` を実行します。
+- **Windows x64**：[GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) から `win-x64.zip` をダウンロードし、書き込み可能なフォルダへ展開して `AOSP.exe` を実行します（.NET ランタイム不要）。
+- **macOS（Apple Silicon / Intel）**：[GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) から対応する `macos-*.zip` をダウンロードし、展開した `AOSP.app` を「アプリケーション」へ移動します。未署名ビルドが Gatekeeper に遮られる場合は `xattr -cr /Applications/AOSP.app` を実行してください。
+- **Linux（x64 / arm64）**：[GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) から `linux-*.tar.gz` をダウンロード・展開し、`./AOSP` を実行します（.NET 10 SDK で `dotnet run --project src/Aosp.Desktop` から起動することもできます）。
 
 ## 使い方
 
