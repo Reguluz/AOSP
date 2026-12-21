@@ -5,7 +5,7 @@ public sealed record PluginRelease(string Version, string Url, bool Prerelease, 
     internal IReadOnlyDictionary<PluginFormat, ReleaseAsset?>? Available { get; init; }
     public IReadOnlyList<InstallDestination> Destinations { get; init; } = [];
     public string FormatSummary => string.Join(" · ", Destinations.GroupBy(d => d.Target.Format)
-        .Select(g => g.First().Asset == null ? $"{g.Key} 暂无安装包" : $"{g.Key} × {g.Count()}"));
+        .Select(g => g.First().Asset == null ? Labels.Unavailable(g.Key) : $"{g.Key} × {g.Count()}"));
 }
 
 public sealed record InstallDestination(InstallTarget Target, ReleaseAsset? Asset);

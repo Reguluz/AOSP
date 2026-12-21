@@ -75,7 +75,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "AOSP 启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(ex.Message, Labels.StartupFailed, MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
@@ -83,19 +83,29 @@ public partial class App : Application
     internal void Configure(LibraryStore store, Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup)
     {
         Store = store;
+        Labels.Use(store.Language);
         Library = new PluginLibrary(store, lookup);
+    }
+
+    internal void TranslateTray()
+    {
+        if (tray?.ContextMenuStrip is not { } menu) return;
+        menu.Items[0].Text = Labels.Open;
+        menu.Items[1].Text = Labels.Check;
+        menu.Items[3].Text = Labels.Quit;
+        tray.Text = Labels.Tray;
     }
 
     private void CreateTray()
     {
         var menu = new Forms.ContextMenuStrip { ShowImageMargin = false };
-        menu.Items.Add("打开 AOSP", null, (_, _) => ShowLauncher());
-        menu.Items.Add("检查更新", null, (_, _) => Refresh(true));
+        menu.Items.Add(Labels.Open, null, (_, _) => ShowLauncher());
+        menu.Items.Add(Labels.Check, null, (_, _) => Refresh(true));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出 AOSP", null, (_, _) => Quit());
+        menu.Items.Add(Labels.Quit, null, (_, _) => Quit());
         tray = new Forms.NotifyIcon
         {
-            Text = "AOSP · 音频插件",
+            Text = Labels.Tray,
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
             ContextMenuStrip = menu,
             Visible = true
@@ -130,10 +140,10 @@ public partial class App : Application
         await Library.CheckAsync(lifetime.Token, force);
         if (closing || Library.Checking || tray == null) return;
         var updates = Library.Plugins.Where(p => p.HasUpdate && p.Error == null).ToArray();
-        tray.Text = updates.Length == 0 ? "AOSP · 音频插件" : $"AOSP · {updates.Length} 个插件可更新";
+        tray.Text = updates.Length == 0 ? Labels.Tray : Labels.TrayUpdates(updates.Length);
         var signature = string.Join("|", updates.Select(p => p.Repository.Key + "@" + p.Release!.Version));
         if (window?.IsVisible != true && updates.Length != 0 && notified != signature)
-            tray.ShowBalloonTip(4000, "AOSP 有可用更新", string.Join("、", updates.Take(4).Select(p => p.Repository.Name)), Forms.ToolTipIcon.Info);
+            tray.ShowBalloonTip(4000, Labels.UpdatesAvailable, string.Join(Labels.Language == Labels.English ? ", " : "、", updates.Take(4).Select(p => p.Repository.Name)), Forms.ToolTipIcon.Info);
         notified = signature;
     }
 
@@ -160,7 +170,7 @@ public partial class App : Application
         timer.Stop();
         lifetime.Cancel();
         if (!Library.HasPendingInstalls) FinishExit();
-        else if (tray != null) tray.Text = "AOSP · 正在清理安装文件…";
+        else if (tray != null) tray.Text = Labels.Cleanup;
     }
 
     private void FinishExit()

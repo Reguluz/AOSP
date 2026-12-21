@@ -118,7 +118,7 @@ public sealed class PluginLibrary(LibraryStore store,
                     catch (OperationCanceledException) when (current.IsCancellationRequested) { break; }
                     catch (Exception ex)
                     {
-                        plugin.Error = ex is OperationCanceledException ? "连接超时，请稍后再试。" : ex.Message;
+                        plugin.Error = ex is OperationCanceledException ? Labels.ConnectionTimeout : ex.Message;
                     }
 
                     if (current.IsCancellationRequested) break;
@@ -179,7 +179,7 @@ public sealed class PluginLibrary(LibraryStore store,
                 release?.Version, target.Format));
         }
         if (versions.All(v => v == null)) return null;
-        return versions.Distinct().Count() == 1 ? versions[0] : "部分安装或版本不同";
+        return versions.Distinct().Count() == 1 ? versions[0] : Labels.Partial;
     }
 
     private static bool SameDestination(InstallDestination current, InstallDestination approved)
@@ -201,7 +201,7 @@ public sealed class PluginLibrary(LibraryStore store,
             directory != Directory || release.Asset == null || ConfigurationError != null || checkAgain ||
             !store.Targets().SequenceEqual(release.Destinations.Select(d => d.Target)) ||
             !store.LoadSubscriptions().Any(r => string.Equals(r.Key, plugin.Repository.Key, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("订阅、版本或安装位置已变化，请重新检查后再试。");
+            throw new InvalidOperationException(Labels.Stale);
     }
 
     public async Task<string[]> InstallAsync(PluginInstaller installer, PluginStatus plugin,
@@ -212,7 +212,7 @@ public sealed class PluginLibrary(LibraryStore store,
         bool SameRepo(InstallJob item) => string.Equals(item.Plugin.Repository.Key, plugin.Repository.Key,
             StringComparison.OrdinalIgnoreCase);
         if ((active != null && SameRepo(active)) || waiting.Any(SameRepo))
-            throw new InvalidOperationException("此插件已有安装任务。");
+            throw new InvalidOperationException(Labels.DuplicateJob);
 
         using var cancellation = new CancellationTokenSource();
         var job = new InstallJob(plugin, cancellation);
@@ -263,7 +263,7 @@ public sealed class PluginLibrary(LibraryStore store,
                 catch (OperationCanceledException ex) when (!token.IsCancellationRequested && !cancellation.IsCancellationRequested
                     && (deadline.IsCancellationRequested || ex.InnerException is TimeoutException))
                 {
-                    throw new TimeoutException("下载或安装超时，请检查网络后重试。", ex);
+                    throw new TimeoutException(Labels.Timeout, ex);
                 }
                 catch (Exception ex) when (packages.Length > 1 && ex is not OperationCanceledException)
                 {
@@ -272,7 +272,7 @@ public sealed class PluginLibrary(LibraryStore store,
                 finally { installRevision++; }
             }
             if (failures.Count != 0)
-                throw new IOException("以下位置安装失败，其他已完成的安装已保留。\n" + string.Join("\n", failures));
+                throw new IOException(Labels.PartialFailed + string.Join("\n", failures));
             plugin.LocalVersion = release.Version;
             return installed.ToArray();
         }

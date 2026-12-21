@@ -85,7 +85,7 @@ internal static class PluginVersion
         {
             // A running DAW can hold the binary open.
         }
-        return "未知";
+        return Labels.Unknown;
     }
 
     private static string? ReadModule(string path)

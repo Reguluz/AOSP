@@ -41,7 +41,7 @@ public sealed class PluginInstaller(HttpClient http)
     {
         foreach (var target in targets) target.Format.RequireSupported();
         if (!Uri.TryCreate(asset.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-            throw new InvalidDataException("插件下载链接必须使用 HTTPS。");
+            throw new InvalidDataException(Labels.Https);
         var id = Guid.NewGuid();
         var path = DownloadPath(id);
         bool created = false;
@@ -60,7 +60,7 @@ public sealed class PluginInstaller(HttpClient http)
             var digest = Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken).ConfigureAwait(false));
             if (!string.IsNullOrWhiteSpace(asset.Digest) &&
                 !string.Equals("sha256:" + digest, asset.Digest, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("插件 SHA-256 校验失败，已取消安装。");
+                throw new InvalidDataException(Labels.HashFailed);
 
             progress?.Report(0.9);
             var installed = new List<string>();
@@ -111,7 +111,7 @@ public sealed class PluginInstaller(HttpClient http)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var size = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
-        if (size > MaxDownload) throw new InvalidDataException("插件安装包超过 1 GB。");
+        if (size > MaxDownload) throw new InvalidDataException(Labels.TooLarge);
         await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         var buffer = new byte[81920];
         long total = 0;
@@ -121,7 +121,7 @@ public sealed class PluginInstaller(HttpClient http)
         {
             total += count;
             if (total > MaxDownload || (size > 0 && total > size))
-                throw new InvalidDataException("下载内容超过预期大小。");
+                throw new InvalidDataException(Labels.SizeExceeded);
             await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
             // Keep a fast transfer from posting thousands of callbacks to the WPF dispatcher.
             var percent = size > 0 ? (int)(85 * total / size) : 0;
@@ -132,13 +132,13 @@ public sealed class PluginInstaller(HttpClient http)
             }
         }
         if (total == 0 || (size > 0 && total != size))
-            throw new InvalidDataException("下载文件不完整，请重试。");
+            throw new InvalidDataException(Labels.IncompleteDownload);
     }
 
     private static string[] Install(Stream input, string name, string directory, PluginFormat format, Action? elevate, Action checkCancellation)
     {
         if (!Path.IsPathFullyQualified(directory))
-            throw new InvalidDataException("请选择完整的安装目录。");
+            throw new InvalidDataException(Labels.FullPath);
         input.Position = 0;
         using var zip = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
             ? new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true) : null;
@@ -180,20 +180,20 @@ public sealed class PluginInstaller(HttpClient http)
         try
         {
             token.ThrowIfCancellationRequested();
-            using var helper = Process.Start(start) ?? throw new IOException("无法启动管理员安装进程。");
+            using var helper = Process.Start(start) ?? throw new IOException(Labels.HelperFailed);
             helper.WaitForExit();
             switch (helper.ExitCode)
             {
                 case 0: return;
-                case 2: throw new InvalidDataException("管理员安装进程未能验证下载的插件。");
-                case 3: throw new UnauthorizedAccessException("没有安装权限，请选择其他目录。");
+                case 2: throw new InvalidDataException(Labels.VerificationFailed);
+                case 3: throw new UnauthorizedAccessException(Labels.AccessDenied);
                 case 5: throw new OperationCanceledException(token);
-                default: throw new IOException("安装失败，请关闭占用插件的宿主程序并检查安装目录。");
+                default: throw new IOException(Labels.InstallFailed);
             }
         }
         catch (Win32Exception e) when (e.NativeErrorCode == 1223)
         {
-            throw new OperationCanceledException("已取消管理员授权。", e);
+            throw new OperationCanceledException(Labels.AdminCancelled, e);
         }
     }
 

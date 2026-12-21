@@ -35,7 +35,7 @@ public sealed class LibraryStore
         if (!File.Exists(SubscriptionsPath))
         {
             using var defaults = typeof(LibraryStore).Assembly.GetManifestResourceStream("Aosp.Core.subscriptions.json")
-                ?? throw new InvalidOperationException("找不到内置订阅列表。");
+                ?? throw new InvalidOperationException(Labels.NoDefaults);
             using var file = new FileStream(SubscriptionsPath, FileMode.CreateNew, FileAccess.Write);
             defaults.CopyTo(file);
         }
@@ -52,10 +52,10 @@ public sealed class LibraryStore
             }
             catch (FormatException error)
             {
-                throw new InvalidDataException($"subscriptions.json 第 {result.Count + 1} 项无效。{error.Message}", error);
+                throw new InvalidDataException(Labels.InvalidEntry(result.Count + 1, error.Message), error);
             }
             if (!keys.Add(repo.Key))
-                throw new InvalidDataException($"subscriptions.json 中的仓库 {repo.Key} 重复。");
+                throw new InvalidDataException(Labels.DuplicateEntry(repo.Key));
             result.Add(repo);
         }
         return result;
@@ -65,7 +65,7 @@ public sealed class LibraryStore
     {
         var repos = LoadSubscriptions();
         if (repos.Any(item => Same(item.Key, repo.Key)))
-            throw new InvalidOperationException($"已订阅 {repo.Key}。");
+            throw new InvalidOperationException(Labels.AlreadySubscribed(repo.Key));
         Save(SubscriptionsPath, repos.Append(repo).Select(item => item.Url).ToArray());
     }
 
@@ -76,6 +76,17 @@ public sealed class LibraryStore
     }
 
     private Settings LoadSettings() => File.Exists(settingsPath) ? Read<Settings>(settingsPath) : new(DefaultDirectory);
+
+    // A corrupt settings file should still allow the main window to show its configuration error.
+    public string Language
+    {
+        get
+        {
+            try { return LoadSettings().Language == Labels.English ? Labels.English : Labels.Chinese; }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            { return Labels.Chinese; }
+        }
+    }
 
     public FormatPreference[] Preferences()
     {
@@ -91,11 +102,11 @@ public sealed class LibraryStore
     {
         var targets = Preferences().Where(p => p.Enabled)
             .SelectMany(p => p.Paths.Select(path => new InstallTarget(p.Format, NormalizeDirectory(path)))).ToArray();
-        if (targets.Length == 0) throw new InvalidDataException("请至少选择一种插件格式并设置目录。");
+        if (targets.Length == 0) throw new InvalidDataException(Labels.SelectTarget);
         return targets;
     }
 
-    public void SavePreferences(IEnumerable<FormatPreference> preferences)
+    public void SavePreferences(IEnumerable<FormatPreference> preferences, string? language = null)
     {
         var paths = new Dictionary<PluginFormat, string[]>();
         var enabled = new List<PluginFormat>();
@@ -105,14 +116,14 @@ public sealed class LibraryStore
             var locations = entry.Paths.Select(NormalizeDirectory)
                 .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
             if (locations.Length == 0 && entry.Enabled)
-                throw new ArgumentException($"请为 {entry.Format} 设置安装目录。");
+                throw new ArgumentException(Labels.SelectFolder(entry.Format));
             paths.Add(entry.Format, locations.Length == 0 ? [entry.Format.DefaultPath()] : locations);
             if (entry.Enabled) enabled.Add(entry.Format);
         }
-        if (enabled.Count == 0) throw new ArgumentException("请至少选择一种插件格式。");
+        if (enabled.Count == 0) throw new ArgumentException(Labels.SelectFormat);
         var first = paths.ToDictionary(pair => pair.Key, pair => pair.Value[0]);
         Save(settingsPath, new Settings(first.GetValueOrDefault(PluginFormat.VST3, DefaultDirectory),
-            enabled[0], first, enabled.ToArray(), paths));
+            enabled[0], first, enabled.ToArray(), paths, language ?? Language));
     }
 
     public (PluginFormat Format, string Directory) Target
@@ -145,12 +156,12 @@ public sealed class LibraryStore
     {
         directory = NormalizeDirectory(directory);
         if (pluginNames.Length == 0 || pluginNames.Any(name => !IsPluginName(name) || !format.Matches(name)) || string.IsNullOrWhiteSpace(version))
-            throw new InvalidDataException("缺少有效的插件文件名或版本号。");
+            throw new InvalidDataException(Labels.MissingVersion);
 
         var plugins = pluginNames.Select(name =>
         {
             var binary = PluginVersion.FindBinary(directory, name)
-                ?? throw new FileNotFoundException($"安装后未找到插件 {name}。");
+                ?? throw new FileNotFoundException(Labels.MissingAfterInstall(name));
             return PluginStamp.FromFile(name, binary);
         }).ToArray();
 
@@ -173,7 +184,7 @@ public sealed class LibraryStore
                 found.Add(binary);
         }
         if (found.Count == 0) return null;
-        if (found.Count < names.Length) return "未知";
+        if (found.Count < names.Length) return Labels.Unknown;
 
         // A receipt only describes the exact files that AOSP last installed at this location.
         if (receipt != null && receipt.Plugins.Select((stamp, i) => stamp == PluginStamp.FromFile(names[i], found[i])).All(v => v))
@@ -184,7 +195,7 @@ public sealed class LibraryStore
             return assetVersion;
 
         var versions = names.Select((name, i) => PluginVersion.Inspect(directory, name, found[i])).Distinct().ToArray();
-        return versions.Length == 1 ? versions[0] : "未知";
+        return versions.Length == 1 ? versions[0] : Labels.Unknown;
     }
 
     private List<Receipt> ReadReceipts()
@@ -194,7 +205,7 @@ public sealed class LibraryStore
         if (receipts.Any(r => r is null || string.IsNullOrWhiteSpace(r.Repository)
             || string.IsNullOrWhiteSpace(r.Directory) || string.IsNullOrWhiteSpace(r.Version)
             || r.Plugins is not { Length: > 0 } || r.Plugins.Any(p => p is null || !IsPluginName(p.Name))))
-            throw new InvalidDataException("installs.json 中的安装记录无效。");
+            throw new InvalidDataException(Labels.InvalidReceipt);
         return receipts;
     }
 
@@ -207,12 +218,12 @@ public sealed class LibraryStore
     private static string NormalizeDirectory(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path.Trim()))
-            throw new ArgumentException("请输入完整的安装目录路径。");
+            throw new ArgumentException(Labels.AbsolutePath);
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
         if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)
             || path[Path.GetPathRoot(path)!.Length..].Split(Path.DirectorySeparatorChar).Any(s => s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
-            throw new ArgumentException("安装目录路径无效。");
-        if (File.Exists(path)) throw new ArgumentException("安装路径指向文件，请选择目录。");
+            throw new ArgumentException(Labels.InvalidPath);
+        if (File.Exists(path)) throw new ArgumentException(Labels.PathIsFile);
         return path;
     }
 
@@ -225,7 +236,7 @@ public sealed class LibraryStore
         }
         catch (JsonException error)
         {
-            throw new InvalidDataException($"{Path.GetFileName(path)} 格式无效，请检查第 {(error.LineNumber ?? 0) + 1} 行。", error);
+            throw new InvalidDataException(Labels.InvalidJson(Path.GetFileName(path), (error.LineNumber ?? 0) + 1), error);
         }
     }
 
@@ -247,7 +258,7 @@ public sealed class LibraryStore
     // Keep the original VST3 field so existing settings remain valid.
     private sealed record Settings(string InstallDirectory, PluginFormat Format = PluginFormat.VST3,
         Dictionary<PluginFormat, string>? Folders = null, PluginFormat[]? Enabled = null,
-        Dictionary<PluginFormat, string[]>? Paths = null)
+        Dictionary<PluginFormat, string[]>? Paths = null, string Language = Labels.Chinese)
     {
         public string PathFor(PluginFormat format)
         {

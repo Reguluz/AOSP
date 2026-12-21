@@ -41,7 +41,7 @@ public static class PluginFormats
 
     internal static void RequireSupported(this PluginFormat format)
     {
-        if (!Supported.Contains(format)) throw new PlatformNotSupportedException($"当前系统不支持 {format}。");
+        if (!Supported.Contains(format)) throw new PlatformNotSupportedException(Labels.Platform(format));
     }
 
     internal static bool Matches(this PluginFormat format, string name) =>

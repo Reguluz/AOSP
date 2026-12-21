@@ -20,14 +20,14 @@ internal sealed class PluginPackage
         if (zip is null)
         {
             if (!format.AllowsFile() || !format.Matches(name))
-                throw new InvalidDataException($"请选择有效的 {format} 安装包。");
+                throw new InvalidDataException(Labels.BadPackage(format));
             files.Add(name, null);
             Names = [name];
             return;
         }
 
         // Only inspect outer packages. A module nested in another format is not a separate plugin.
-        if (zip.Entries.Count > 20000) throw new InvalidDataException("压缩包文件过多。");
+        if (zip.Entries.Count > 20000) throw new InvalidDataException(Labels.TooManyFiles);
         var groups = new Dictionary<string, List<(string Relative, ZipArchiveEntry Entry)>>(FileNames);
         long remaining = MaxExpandedSize;
         foreach (var entry in zip.Entries)
@@ -35,7 +35,7 @@ internal sealed class PluginPackage
             checkCancellation();
             if (((entry.ExternalAttributes >> 16) & 0xf000) == 0xa000 ||
                 (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("压缩包中包含不支持的链接。");
+                throw new InvalidDataException(Labels.Links);
             var path = entry.FullName.Replace('/', '\\');
             if (path.EndsWith('\\')) continue;
             var parts = path.Split('\\').Where(p => p != ".").ToArray();
@@ -43,7 +43,7 @@ internal sealed class PluginPackage
             foreach (var part in parts) ValidateSegment(part);
             var first = Array.FindIndex(parts, LibraryStore.IsPluginName);
             if (first < 0 || !format.Matches(parts[first])) continue;
-            if (entry.Length > remaining) throw new InvalidDataException("插件解压后超过 2 GB。");
+            if (entry.Length > remaining) throw new InvalidDataException(Labels.ExpandedSize);
             remaining -= entry.Length;
             string origin = Path.Combine(parts[..(first + 1)]);
             if (!groups.TryGetValue(origin, out var group)) groups.Add(origin, group = []);
@@ -58,11 +58,11 @@ internal sealed class PluginPackage
             bool bundle = (format != PluginFormat.CLAP || OperatingSystem.IsMacOS()) &&
                 entries.Any(e => NativePlugin.IsModule(root, e.Relative));
             if (!standalone && !bundle) continue;
-            if (!names.Add(root)) throw new InvalidDataException($"安装包中存在多个同名插件 {root}。");
+            if (!names.Add(root)) throw new InvalidDataException(Labels.DuplicatePlugin(root));
             foreach (var (relative, entry) in entries)
-                if (!files.TryAdd(relative, entry)) throw new InvalidDataException("压缩包中包含重复文件。");
+                if (!files.TryAdd(relative, entry)) throw new InvalidDataException(Labels.DuplicateFiles);
         }
-        if (names.Count == 0) throw new InvalidDataException($"压缩包中没有适用于当前平台的 {format} 插件。");
+        if (names.Count == 0) throw new InvalidDataException(Labels.NoCompatible(format));
         Names = names.ToArray();
     }
 
@@ -72,7 +72,7 @@ internal sealed class PluginPackage
             segment.EndsWith(' ') || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             Regex.IsMatch(segment, @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            throw new InvalidDataException("安装包中包含不安全的文件名。");
+            throw new InvalidDataException(Labels.UnsafeName);
     }
 
     private void Extract(string staging, Stream raw)
@@ -90,17 +90,17 @@ internal sealed class PluginPackage
             {
                 checkCancellation();
                 int count = source.Read(buffer, 0, (int)Math.Min(left, buffer.Length));
-                if (count == 0) throw new InvalidDataException("插件文件不完整。");
+                if (count == 0) throw new InvalidDataException(Labels.IncompleteFile);
                 output.Write(buffer, 0, count);
                 left -= count;
             }
-            if (source.ReadByte() != -1) throw new InvalidDataException("插件文件长度异常。");
+            if (source.ReadByte() != -1) throw new InvalidDataException(Labels.BadLength);
         }
         foreach (var name in Names)
         {
             checkCancellation();
             var binary = PluginVersion.FindBinary(staging, name)
-                ?? throw new InvalidDataException($"找不到唯一的插件模块 {name}。");
+                ?? throw new InvalidDataException(Labels.Module(name));
             using var stream = binary.OpenRead();
             if (!OperatingSystem.IsWindows())
             {
@@ -116,7 +116,7 @@ internal sealed class PluginPackage
             }
             catch (BadImageFormatException e)
             {
-                throw new InvalidDataException($"{name} 不是有效的 Windows x64 插件。", e);
+                throw new InvalidDataException(Labels.InvalidWindows(name), e);
             }
         }
     }
@@ -161,7 +161,7 @@ internal sealed class PluginPackage
             catch (Exception e)
             {
                 keepBackup = true;
-                throw new IOException($"还原旧插件时发生错误，请保留备份目录 {backup}。", e);
+                throw new IOException(Labels.Backup(backup), e);
             }
             throw;
         }
@@ -180,7 +180,7 @@ internal sealed class PluginPackage
     private void CheckExisting(string path)
     {
         if (Directory.Exists(path) && !Directory.Exists(Path.Combine(path, "Contents")))
-            throw new IOException($"目标中存在同名的非插件目录 {path}。");
+            throw new IOException(Labels.Conflict(path));
         var pending = new Stack<string>();
         pending.Push(path);
         while (pending.TryPop(out var item))
@@ -188,7 +188,7 @@ internal sealed class PluginPackage
             checkCancellation();
             var attributes = File.GetAttributes(item);
             if (attributes.HasFlag(FileAttributes.ReparsePoint))
-                throw new IOException($"无法覆盖链接 {item}。");
+                throw new IOException(Labels.LinkConflict(item));
             if (attributes.HasFlag(FileAttributes.Directory))
             {
                 foreach (var child in Directory.EnumerateFileSystemEntries(item)) pending.Push(child);
@@ -200,7 +200,7 @@ internal sealed class PluginPackage
             }
             catch (IOException e)
             {
-                throw new IOException($"插件正在使用中，请先关闭宿主程序再重试。{path}", e);
+                throw new IOException(Labels.InUse(path), e);
             }
         }
     }

@@ -41,6 +41,30 @@ try
     Click("保存设置");
     if (store.Targets().Length != 3 || Controls<CheckBox>().Length == 0) throw new Exception("Reject empty selection");
     Click("取消");
+    Click("偏好设置");
+    Controls<ComboBox>().Single().SelectedIndex = 1;
+    Click("保存设置");
+    if (window.Title != "AOSP · Plugin Manager" || store.Language != "en" || store.Targets().Length != 3)
+        throw new Exception("Switch language immediately without changing paths");
+    window.Close();
+    Labels.Use(Labels.Chinese);
+    window = new LibraryWindow(new LibraryStore(root.FullName, root.FullName));
+    window.Show();
+    Click("Preferences");
+    if (Controls<ComboBox>().Single().SelectedIndex != 1) throw new Exception("Language after restart");
+    Controls<ComboBox>().Single().SelectedIndex = 0;
+    Click("Cancel");
+    Click("Preferences");
+    if (Controls<ComboBox>().Single().SelectedIndex != 1) throw new Exception("Cancelled language change");
+    foreach (var box in Controls<CheckBox>()) box.IsChecked = false;
+    Click("Save settings");
+    if (!Controls<TextBlock>().Any(t => t.Text == "Select at least one plugin format."))
+        throw new Exception("English validation error");
+    Click("Cancel");
+    Click("Preferences");
+    Controls<ComboBox>().Single().SelectedIndex = 0;
+    Click("Save settings");
+    if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back");
     if (args is ["--screenshots", var output])
     {
         // Use fictional projects and an offline release feed. No user configuration is read.
@@ -65,7 +89,18 @@ try
         Capture("aosp-main.png");
         Click("偏好设置");
         Capture("aosp-preferences.png");
-        if (!Controls<TextBlock>().Any(t => t.Text == "偏好设置")) throw new Exception("Missing preferences");
+        Controls<ComboBox>().Single().SelectedIndex = 1;
+        Click("保存设置");
+        for (int i = 0; i < 300 && !Controls<TextBlock>().Any(t => t.Text?.Contains("Subscriptions: 3") == true); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        if (!Controls<TextBlock>().Any(t => t.Text?.Contains("CLAP unavailable") == true))
+            throw new Exception("English availability message");
+        Capture("aosp-main-en.png");
+        Click("Preferences");
+        Capture("aosp-preferences-en.png");
     }
     window.Close();
     Console.WriteLine("PASS DesktopTests");
@@ -76,7 +111,9 @@ sealed class DemoFeed : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
-        var name = request.RequestUri!.Segments[^2].TrimEnd('/');
+        if (request.RequestUri!.AbsolutePath.EndsWith(".atom"))
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
+        var name = request.RequestUri.Segments[^2].TrimEnd('/');
         var version = name switch { "Orbit-Delay" => "1.4.0", "Glass-EQ" => "2.1.3", _ => "1.0.2" };
         var formats = name == "Glass-EQ" ? "VST3" : "VST3-CLAP";
         return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)

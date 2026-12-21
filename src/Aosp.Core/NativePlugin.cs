@@ -82,5 +82,5 @@ internal static class NativePlugin
             BinaryPrimitives.ReadUInt32LittleEndian(header[12..]) is not (6 or 8)) throw Invalid();
     }
 
-    private static InvalidDataException Invalid() => new("插件格式或处理器架构与当前系统不匹配。");
+    private static InvalidDataException Invalid() => new(Labels.Architecture);
 }

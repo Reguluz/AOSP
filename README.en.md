@@ -2,7 +2,11 @@
 
 [简体中文](README.md) · **English** · [AOSP agreement and license notice](AGREEMENT.md)
 
-AOSP tracks releases from GitHub, GitLab and Codeberg and installs or updates **VST3 and CLAP** on Windows, Linux and macOS, **AAX** on Windows and macOS, and **AUv2** on macOS. The interface is in Chinese. The instructions below include the labels you’ll see in the app.
+AOSP tracks releases from GitHub, GitLab and Codeberg and installs or updates **VST3 and CLAP** on Windows, Linux and macOS, **AAX** on Windows and macOS, and **AUv2** on macOS.
+
+## Change the language
+
+AOSP starts in Simplified Chinese by default. Open **偏好设置** (Preferences) on macOS or Linux, or the **设置** (Settings) gear on Windows. Choose **English** under **语言 / Language** and click **保存设置** (Save settings). The interface changes immediately and remembers your choice. Select **简体中文** to switch back.
 
 ## Linux and macOS
 
@@ -13,9 +17,9 @@ dotnet run --project src/Aosp.Desktop
 ```
 
 1. Open **偏好设置** (Preferences). Check the formats you want, enter one absolute path per line or click **添加目录…** (Add folder), then click **保存设置** (Save settings).
-2. Paste a repository URL and click **添加订阅** (Add subscription), then **检查更新** (Check for updates).
+2. Paste a repository URL and click **添加订阅** (Subscribe), then **检查更新** (Check for updates).
 3. Verify the source and package name. Close your audio host before choosing **安装** (Install) or **更新** (Update). AOSP processes queued jobs one at a time. You can cancel individual jobs.
-4. Reopen your host and rescan plugins. Use **移除订阅** (Remove subscription) to stop tracking a repository.
+4. Reopen your host and rescan plugins. Use **移除订阅** (Unsubscribe) to stop tracking a repository.
 
 | Platform | Default VST3 folder | Example module inside a ZIP |
 | --- | --- | --- |
@@ -42,7 +46,7 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 1. Install the .NET 10 SDK and run `dotnet run --project src/Aosp` from the root of this branch. The [upstream releases](https://github.com/Reguluz/AOSP/releases/latest) may only support VST3.
 2. Open **设置** (Settings), check one or more formats, add the folders for each and click **保存设置** (Save settings). The default VST3 folder is `C:\Program Files\Common Files\VST3`.
 3. Close any host using the plugins. Choose **安装** (Install) or **更新** (Update). Jobs run in sequence and can be cancelled individually. Rescan plugins in your host when finished.
-4. Click **添加订阅** (Add subscription) and paste a repository URL. Use the trash icon to remove a subscription. You can also edit `subscriptions.json` beside the executable and press **F5** to reload.
+4. Click **添加订阅** (Subscribe) and paste a repository URL. Use the trash icon to remove a subscription. You can also edit `subscriptions.json` beside the executable and press **F5** to reload.
 5. Closing the window leaves AOSP in the system tray. Right-click its icon and choose **退出 AOSP** (Quit AOSP) to exit.
 
 ## Format selection and installation folders
@@ -84,6 +88,6 @@ Sources include the [CLAP specification](https://github.com/free-audio/clap/blob
 
 The Linux interface below uses fictional subscriptions for illustration.
 
-![Plugin library showing available formats and a release without CLAP](docs/aosp-main.png)
+![Plugin library showing available formats and a release without CLAP](docs/aosp-main-en.png)
 
-![Preferences with two VST3 paths and one CLAP path enabled](docs/aosp-preferences.png)
+![Preferences with two VST3 paths and one CLAP path enabled](docs/aosp-preferences-en.png)

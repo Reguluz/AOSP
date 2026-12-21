@@ -4,6 +4,10 @@
 
 AOSP 支持在 Windows、Linux 和 macOS 上安装 VST3 和 CLAP，在 Windows 和 macOS 上安装 AAX，并在 macOS 上安装 AUv2。
 
+## 切换语言
+
+AOSP 默认使用简体中文。在 macOS 或 Linux 上打开「偏好设置」，在 Windows 上点击「设置」齿轮。在「语言 / Language」中选择「简体中文」或「English」，然后点击「保存设置」。切换立即生效，重新启动后仍会保留。英文界面中的对应选项为 Preferences（Windows 为 Settings）和 Save settings。
+
 ## Linux 和 macOS 桌面版（universal 分支）
 
 安装 .NET 10 SDK，然后在项目根目录运行以下命令。Linux 需要 X11 或 XWayland、字体和常用桌面依赖。

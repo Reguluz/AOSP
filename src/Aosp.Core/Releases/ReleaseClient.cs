@@ -37,30 +37,30 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
             {
                 "github.com" => await CheckGitHubAsync(repo, cancellationToken),
                 "gitlab.com" or "codeberg.org" => await CheckForgeAsync(repo, cancellationToken),
-                _ => throw new FormatException("暂不支持此仓库平台。")
+                _ => throw new FormatException(Labels.UnsupportedHost)
             };
             cache[repo.Key] = snapshot;
             return snapshot.Release;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new InvalidOperationException("找不到公开仓库或发布页，请核对仓库地址。", ex);
+            throw new InvalidOperationException(Labels.NotFound, ex);
         }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
         {
-            throw new InvalidOperationException($"{repo.Host} 暂时限制了请求，请稍后重试。", ex);
+            throw new InvalidOperationException(Labels.RateLimit(repo.Host), ex);
         }
         catch (HttpRequestException ex)
         {
-            throw new InvalidOperationException($"无法访问 {repo.Host}，请检查网络连接。", ex);
+            throw new InvalidOperationException(Labels.Network(repo.Host), ex);
         }
         catch (XmlException ex)
         {
-            throw new InvalidOperationException("无法读取 GitHub 发布订阅源。", ex);
+            throw new InvalidOperationException(Labels.Feed, ex);
         }
         catch (JsonException ex)
         {
-            throw new InvalidOperationException($"无法读取 {repo.Host} 的发布信息。", ex);
+            throw new InvalidOperationException(Labels.ReleaseFailed(repo.Host), ex);
         }
     }
 
@@ -238,5 +238,5 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
         return await http.SendAsync(request, headersOnly ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, ct);
     }
 
-    private static InvalidOperationException NoReleases() => new("该仓库尚未发布版本。");
+    private static InvalidOperationException NoReleases() => new(Labels.NoReleases);
 }
