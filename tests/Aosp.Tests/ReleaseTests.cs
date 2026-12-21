@@ -47,13 +47,13 @@ public static class ReleaseTests
                     """);
             },
             _ => Response("""
-                [{"tag_name":"v3","assets":[{"name":"win64-vst3.zip","size":2048}]}]
+                [{"tag_name":"v3","assets":[{"name":"portable-vst3.zip","size":2048}]}]
                 """));
         var client = new ReleaseClient(http);
         var first = await client.GetLatestAsync(gitlab, default);
         Check(first is { Version: "v1", Asset.Name: "Plugin.vst3", Url: "https://gitlab.com/group/team/plugin/-/releases/v1" }, "GitLab asset");
         var second = await client.GetLatestAsync(codeberg, default);
-        Check(second.Asset?.Url == "https://codeberg.org/user/plugin/releases/download/v3/win64-vst3.zip", "Codeberg asset");
+        Check(second.Asset?.Url == "https://codeberg.org/user/plugin/releases/download/v3/portable-vst3.zip", "Codeberg asset");
     }
 
     private static async Task SelectAssetAsync()
@@ -62,6 +62,7 @@ public static class ReleaseTests
             [
               {"tag_name":"dev","draft":true,"assets":[]},
               {"tag_name":"0.8.1","prerelease":true,"assets":[
+                {"name":"Suite-Linux-VST3.zip"},
                 {"name":"Suite-macOS-universal-VST3.zip"},
                 {"name":"Suite-Windows-x86-VST3.zip"},
                 {"name":"Suite-Windows-ARM64-VST3.zip"},
@@ -71,11 +72,14 @@ public static class ReleaseTests
             ]
             """;
         using var http = Client(_ => Response(suite), _ => Response("""
-            [{"tag_name":"v1.1","assets":[{"name":"Linux-vst3.zip"},{"name":"src.zip"},{"name":"win64-CLAP.zip"},{"name":"manual.pdf"}]}]
+            [{"tag_name":"v1.1","assets":[{"name":"Android-vst3.zip"},{"name":"src.zip"},{"name":"win64-CLAP.zip"},{"name":"manual.pdf"}]}]
             """));
         var client = new ReleaseClient(http);
         var release = await client.GetLatestAsync(Repo, default);
-        Check(release is { Version: "0.8.1", Prerelease: true, Asset: { Name: "Suite-Windows-x64-VST3.zip", Size: 1303, Digest: "sha256:abc" } }, "Select pre-release Windows archive");
+        string expected = OperatingSystem.IsWindows() ? "Suite-Windows-x64-VST3.zip"
+            : OperatingSystem.IsMacOS() ? "Suite-macOS-universal-VST3.zip" : "Suite-Linux-VST3.zip";
+        Check(release is { Version: "0.8.1", Prerelease: true } && release.Asset?.Name == expected, "Native archive");
+        if (OperatingSystem.IsWindows()) Check(release.Asset is { Size: 1303, Digest: "sha256:abc" }, "Metadata");
         Check((await client.GetLatestAsync(Repository.Parse("other/plugin"), default)).Asset == null, "Unsupported assets");
     }
 
@@ -101,7 +105,7 @@ public static class ReleaseTests
                 return new HttpResponseMessage(HttpStatusCode.NotModified);
             },
             _ => Feed("v2"),
-            _ => Response("""[{"tag_name":"v2","assets":[{"name":"Windows-x86_64-vst3.zip"}]}]"""));
+            _ => Response("""[{"tag_name":"v2","assets":[{"name":"portable-vst3.zip"}]}]"""));
         var client = new ReleaseClient(http);
         for (int i = 0; i < 3; i++)
         {

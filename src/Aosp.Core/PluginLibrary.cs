@@ -73,7 +73,7 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                     var directory = store.InstallDirectory;
                     var previous = Plugins.ToDictionary(p => p.Repository.Key, StringComparer.OrdinalIgnoreCase);
                     Plugins = repos.Select(repo => previous.GetValueOrDefault(repo.Key) ?? new PluginStatus(repo)).ToList();
-                    if (!string.Equals(Directory, directory, StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(Directory, directory, NativePlugin.PathComparison))
                         foreach (var plugin in Plugins)
                         {
                             plugin.LocalVersion = null;

@@ -18,6 +18,9 @@ public sealed class PluginInstaller(HttpClient http)
     {
         get
         {
+            if (!OperatingSystem.IsWindows())
+                return Directory.CreateDirectory(Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AOSP", "downloads")).FullName;
             Guid id = new("374DE290-123F-4565-9164-39C4925E467B");
             Marshal.ThrowExceptionForHR(SHGetKnownFolderPath(in id, 0x8000, IntPtr.Zero, out var path));
             return path;
@@ -122,7 +125,7 @@ public sealed class PluginInstaller(HttpClient http)
         {
             package.InstallTo(Path.GetFullPath(directory), input);
         }
-        catch (UnauthorizedAccessException) when (elevate is not null && !IsAdministrator())
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && elevate is not null && !IsAdministrator())
         {
             checkCancellation();
             elevate();
@@ -132,6 +135,7 @@ public sealed class PluginInstaller(HttpClient http)
 
     private static bool IsAdministrator()
     {
+        if (!OperatingSystem.IsWindows()) return false;
         using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
         return new System.Security.Principal.WindowsPrincipal(user)
             .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
@@ -173,6 +177,7 @@ public sealed class PluginInstaller(HttpClient http)
     // Never execute downloaded code. Re-read the same package and repeat all validation at high integrity.
     public static int RunElevated(string[] args)
     {
+        if (!OperatingSystem.IsWindows()) return 2;
         if (args.Length is not (5 or 6) || args[0] != "--install-elevated" ||
             (args.Length == 6 && args[5] != "--cancellable"))
             return 2;

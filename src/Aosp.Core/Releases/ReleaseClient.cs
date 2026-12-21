@@ -206,6 +206,7 @@ public sealed class ReleaseClient(HttpClient http)
         if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return 0;
 
         string stem = Path.GetFileNameWithoutExtension(lower).Replace("x86_64", "x64").Replace("x86-64", "x64");
+        if (!OperatingSystem.IsWindows()) return NativePlugin.Score(stem, direct);
         if (Regex.IsMatch(stem, @"macos|darwin|osx|linux|ubuntu|android|arm64|aarch64|win32|32bit|32-bit|x86|i686|(^|[._ -])(mac|arm|debug|pdb|symbols|src|source|sources)([._ -]|$)"))
             return 0;
         bool vst3 = direct || stem.Contains("vst3");

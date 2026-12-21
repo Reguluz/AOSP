@@ -53,23 +53,21 @@ internal sealed class Vst3Package
         {
             var root = Path.GetFileName(origin);
             if (!entries.Any(e => FileNames.Equals(e.Relative, root) ||
-                                  FileNames.Equals(e.Relative, BinaryPath(root)))) continue;
+                                  FileNames.Equals(e.Relative, NativePlugin.BinaryPath(root)))) continue;
             if (!names.Add(root)) throw new InvalidDataException($"安装包中存在多个同名插件 {root}。");
             foreach (var (relative, entry) in entries)
                 if (!files.TryAdd(relative, entry)) throw new InvalidDataException("压缩包中包含重复文件。");
         }
-        if (names.Count == 0) throw new InvalidDataException("压缩包中没有 Windows x64 VST3 插件。");
+        if (names.Count == 0) throw new InvalidDataException("压缩包中没有适用于当前平台的 VST3 插件。");
         Names = names.ToArray();
     }
 
     private static bool IsVst(string name) =>
         name.Length > 5 && name.EndsWith(".vst3", StringComparison.OrdinalIgnoreCase);
 
-    private static string BinaryPath(string name) => Path.Combine(name, "Contents", "x86_64-win", name);
-
     private static void ValidateSegment(string segment)
     {
-        if (string.IsNullOrWhiteSpace(segment) || segment.Length > 255 || segment.EndsWith('.') ||
+        if (string.IsNullOrWhiteSpace(segment) || segment.Contains(':') || segment.Contains('\\') || segment.Length > 255 || segment.EndsWith('.') ||
             segment.EndsWith(' ') || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             Regex.IsMatch(segment, @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
@@ -100,8 +98,14 @@ internal sealed class Vst3Package
         foreach (var name in Names)
         {
             checkCancellation();
-            var binary = File.Exists(Path.Combine(staging, name)) ? name : BinaryPath(name);
+            var binary = File.Exists(Path.Combine(staging, name)) ? name : NativePlugin.BinaryPath(name);
             using var stream = File.OpenRead(Path.Combine(staging, binary));
+            if (!OperatingSystem.IsWindows())
+            {
+                NativePlugin.Validate(stream);
+                File.SetUnixFileMode(stream.Name, File.GetUnixFileMode(stream.Name) | UnixFileMode.UserExecute);
+                continue;
+            }
             using var pe = new PEReader(stream);
             try
             {

@@ -1,6 +1,32 @@
 # AOSP · Alliance of Open-source Sound Plugins
 
-## 简单操作说明
+## Linux 和 macOS 桌面版（universal 分支）
+
+安装 .NET 10 SDK，然后在项目根目录运行以下命令。Linux 需要 X11 或 XWayland、字体和常用桌面依赖。
+
+```sh
+dotnet run --project src/Aosp.Desktop
+```
+
+在顶部设置安装目录，添加 GitHub、GitLab 或 Codeberg 仓库，然后点击「检查更新」。安装前请关闭音频宿主，核对仓库和安装包来源。安装后请重新扫描插件。关闭窗口将退出程序，Windows 托盘和开机启动功能仅在原 WPF 版中提供。
+
+| 系统 | 默认 VST3 目录 | ZIP 内的模块示例 |
+| --- | --- | --- |
+| Linux x64 | `~/.vst3` | `Echo.vst3/Contents/x86_64-linux/Echo.so` |
+| Linux ARM64 | `~/.vst3` | `Echo.vst3/Contents/aarch64-linux/Echo.so` |
+| macOS Intel / Apple silicon | `~/Library/Audio/Plug-Ins/VST3` | `Echo.vst3/Contents/MacOS/Echo` |
+
+订阅、设置和安装记录保存在 .NET 的 LocalApplicationData 目录下的 AOSP 子目录。只支持当前系统和进程架构的原生插件。支持 ZIP 和独立 VST3 文件，不支持 DMG、PKG 或带符号链接的压缩包。未标明平台的文件可能无法安装。默认订阅不一定发布对应平台的插件。程序检查二进制文件头，不能保证宿主兼容性或签名有效性。
+
+运行测试和发布当前平台版本（发布目标需安装 .NET 10 运行时）：
+
+```sh
+dotnet run --project tests/Aosp.Tests
+dotnet run --project tests/Aosp.DesktopTests
+dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/desktop
+```
+
+## Windows 操作说明
 
 1. 从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载 Windows x64 版 ZIP，解压到可写目录，运行 `AOSP.exe`。
 2. 在右上角的**设置**中选择 VST3 安装目录，默认是 `C:\Program Files\Common Files\VST3`。

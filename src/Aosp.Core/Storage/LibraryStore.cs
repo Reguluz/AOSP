@@ -4,7 +4,9 @@ namespace Aosp.Core;
 
 public sealed class LibraryStore
 {
-    public const string DefaultDirectory = @"C:\Program Files\Common Files\VST3";
+    public static string DefaultDirectory => OperatingSystem.IsWindows() ? @"C:\Program Files\Common Files\VST3" :
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            OperatingSystem.IsMacOS() ? "Library/Audio/Plug-Ins/VST3" : ".vst3");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string settingsPath;
     private readonly string receiptsPath;
@@ -130,6 +132,7 @@ public sealed class LibraryStore
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     internal static bool IsPluginName(string? name) => !string.IsNullOrWhiteSpace(name)
         && name.EndsWith(".vst3", StringComparison.OrdinalIgnoreCase)
+        && !name.Contains((char)92)
         && name.IndexOfAny(Path.GetInvalidFileNameChars()) == -1;
 
     private static string NormalizeDirectory(string path)
@@ -138,7 +141,7 @@ public sealed class LibraryStore
             throw new ArgumentException("请输入完整的安装目录路径。");
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
         if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)
-            || path[Path.GetPathRoot(path)!.Length..].Split('\\').Any(s => s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+            || path[Path.GetPathRoot(path)!.Length..].Split(Path.DirectorySeparatorChar).Any(s => s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             throw new ArgumentException("安装目录路径无效。");
         if (File.Exists(path)) throw new ArgumentException("安装路径指向文件，请选择目录。");
         return path;
@@ -175,7 +178,7 @@ public sealed class LibraryStore
     private sealed record Settings(string InstallDirectory);
     private sealed record Receipt(string Repository, string Directory, string Version, PluginStamp[] Plugins)
     {
-        public bool Matches(Repository repo, string directory) => Same(Repository, repo.Key) && Same(Directory, directory);
+        public bool Matches(Repository repo, string directory) => Same(Repository, repo.Key) && string.Equals(Directory, directory, NativePlugin.PathComparison);
     }
 
     private sealed record PluginStamp(string Name, long Length, long LastWriteUtcTicks)

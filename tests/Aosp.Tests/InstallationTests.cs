@@ -39,8 +39,8 @@ public static class InstallationTests
 
     public static async Task RunAsync()
     {
-        // Use a local Windows PE fixture. Neither the fixture nor a downloaded plug-in is ever loaded.
-        var pe = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "version.dll"));
+        // Use a local native fixture. Neither the fixture nor a downloaded plug-in is ever loaded.
+        var pe = Fixtures.Binary();
         var digest = Convert.ToHexString(SHA256.HashData(pe));
         var root = Directory.CreateTempSubdirectory("AOSP-installer-");
         var directory = Path.Combine(root.FullName, "Test VST3");
@@ -65,10 +65,10 @@ public static class InstallationTests
             await Reject<OperationCanceledException>(() => Install("Test.vst3", pe, token: new(true)));
             Check(File.ReadAllBytes(target).SequenceEqual(pe), "Validation must precede replacement");
 
-            const string binary = "Suite/Test.vst3/Contents/x86_64-win/Test.vst3";
+            string binary = "Suite/" + Fixtures.Bundle("Test.vst3");
             const string metadata = "Suite/Test.vst3/Contents/Resources/moduleinfo.json";
             var suite = Zip((binary, pe), (metadata, "{}"u8.ToArray()), ("Suite/Second.vst3", pe),
-                ("Suite/example.exe", [1]), ("Suite/Mac.vst3/Contents/MacOS/Mac", [2]));
+                ("Suite/example.exe", [1]), ("Suite/Other.vst3/Contents/other/Other", [2]));
             var second = Path.Combine(directory, "Second.vst3");
             File.WriteAllText(target, "original");
             File.WriteAllText(second, "busy");
@@ -86,24 +86,27 @@ public static class InstallationTests
             await Reject<InvalidDataException>(() => Install("Bad.zip", Zip(("a/One.vst3", pe), ("b/ONE.vst3", pe))));
             Check(!File.Exists(Path.Combine(root.FullName, "Outside.vst3")), "ZIP path traversal");
 
-            // Exercise the helper's argument parsing, digest recheck and install without requesting UAC.
-            var id = Guid.NewGuid().ToString("N");
-            var file = Path.Combine(PluginInstaller.DownloadsDirectory, $"AOSP-{id}.part");
-            File.WriteAllBytes(file, pe);
-            try
+            if (OperatingSystem.IsWindows())
             {
-                string[] args = ["--install-elevated", file, "Test.vst3", directory, "invalid"];
-                Check(PluginInstaller.RunElevated(args) != 0 && Directory.Exists(target), "Helper digest mismatch");
-                args[4] = digest;
-                using var stop = new EventWaitHandle(true, EventResetMode.ManualReset, @"Local\AOSP.Cancel.AOSP-" + id);
-                Check(PluginInstaller.RunElevated([.. args, "--cancellable"]) == 5 && Directory.Exists(target),
-                    "Elevated cancellation must preserve the original bundle");
-                stop.Reset();
-                Check(PluginInstaller.RunElevated([.. args, "--cancellable"]) == 0 && File.Exists(target),
-                    "Elevated helper with cooperative cancellation");
-                Check(PluginInstaller.RunElevated(args) == 0 && File.Exists(target), "Helper install");
+            // Exercise the helper's argument parsing, digest recheck and install without requesting UAC.
+                var id = Guid.NewGuid().ToString("N");
+                var file = Path.Combine(PluginInstaller.DownloadsDirectory, $"AOSP-{id}.part");
+                File.WriteAllBytes(file, pe);
+                try
+                {
+                    string[] args = ["--install-elevated", file, "Test.vst3", directory, "invalid"];
+                    Check(PluginInstaller.RunElevated(args) != 0 && Directory.Exists(target), "Helper digest mismatch");
+                    args[4] = digest;
+                    using var stop = new EventWaitHandle(true, EventResetMode.ManualReset, @"Local\AOSP.Cancel.AOSP-" + id);
+                    Check(PluginInstaller.RunElevated([.. args, "--cancellable"]) == 5 && Directory.Exists(target),
+                        "Elevated cancellation must preserve the original bundle");
+                    stop.Reset();
+                    Check(PluginInstaller.RunElevated([.. args, "--cancellable"]) == 0 && File.Exists(target),
+                        "Elevated helper with cooperative cancellation");
+                    Check(PluginInstaller.RunElevated(args) == 0 && File.Exists(target), "Helper install");
+                }
+                finally { File.Delete(file); }
             }
-            finally { File.Delete(file); }
             Check(!Directory.GetFileSystemEntries(directory, ".aosp-*").Any(), "Clean up staged output");
             Check(!Directory.GetFiles(PluginInstaller.DownloadsDirectory, "AOSP-*.part").Except(previous).Any(),
                 "Clean up downloads after success, failure and cancellation");
