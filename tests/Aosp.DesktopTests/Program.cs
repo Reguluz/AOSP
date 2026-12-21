@@ -15,7 +15,7 @@ try
 {
     var original = CultureInfo.CurrentUICulture;
     foreach (var (locale, expected) in new[] { ("zh-CN", "zh-CN"), ("zh-SG", "zh-CN"),
-        ("zh-Hans", "zh-CN"), ("zh-TW", "en"), ("zh-Hant", "en"), ("en-GB", "en"), ("fr-FR", "en"), ("", "en") })
+        ("zh-Hans", "zh-CN"), ("zh-TW", "en"), ("zh-Hant", "en"), ("ja", "ja"), ("ja-JP", "ja"), ("en-GB", "en"), ("fr-FR", "en"), ("", "en") })
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(locale);
         var folder = root.CreateSubdirectory("locale-" + locale).FullName;
@@ -114,8 +114,22 @@ try
         throw new Exception("About view missing version or update status");
     Click("OK");
     Click("Preferences");
-    Controls<ComboBox>().Single().SelectedIndex = 0;
+    Controls<ComboBox>().Single().SelectedIndex = 2;
     Click("Save settings");
+    if (store.Language != "ja" || window.Title != "AOSP · プラグイン管理")
+        throw new Exception("Switch to Japanese failed");
+    if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "新版 v1.2.0")))
+        throw new Exception("Japanese desktop self-update badge missing");
+    Click("AOSP");
+    var jaAgreement = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));
+    if (!jaAgreement.Contains("各プロジェクトはそれぞれの元のライセンスを保持します") ||
+        !Controls<TextBlock>().Any(t => t.Text == "新バージョン v1.2.0 が利用可能"))
+        throw new Exception("Japanese agreement or update status missing");
+    Click("OK");
+    Click("環境設定");
+    Controls<ComboBox>().Single().SelectedIndex = 0;
+    Click("設定を保存");
+    if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back from Japanese");
     if (args is ["--screenshots", var output])
     {
         // Use fictional projects and an offline release feed. No user configuration is read.

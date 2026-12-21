@@ -43,7 +43,7 @@ public partial class MainWindow : Window
         JsonLink.ToolTip = app.Store.SubscriptionsPath;
     }
 
-    private void ApplyLanguage()
+    internal void ApplyLanguage()
     {
         Language = System.Windows.Markup.XmlLanguage.GetLanguage(Labels.Language);
         Resources["Labels.About"] = Labels.About;
@@ -308,7 +308,7 @@ public partial class MainWindow : Window
             var startup = LoginStartup.Enabled;
             StartAtLogin.IsChecked = startup;
             LanguageBox.ItemsSource = Labels.Languages;
-            LanguageBox.SelectedIndex = Labels.Language == Labels.English ? 1 : 0;
+            LanguageBox.SelectedIndex = Labels.LanguageIndex;
             FormatRows.Children.Clear();
             var fields = new List<Func<FormatPreference>>();
             foreach (var preference in app.Store.Preferences())
@@ -343,7 +343,7 @@ public partial class MainWindow : Window
             {
                 if (Library.HasPendingInstalls)
                     throw new InvalidOperationException(Labels.Pending);
-                var language = LanguageBox.SelectedIndex == 1 ? Labels.English : Labels.Chinese;
+                var language = Labels.LanguageFromIndex(LanguageBox.SelectedIndex);
                 app.Store.SavePreferences(fields.Select(field => field()), language);
                 Labels.Use(language);
                 ApplyLanguage();

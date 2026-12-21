@@ -65,10 +65,53 @@ internal static class Program
             if (!window.Message.Text.Contains(Labels.Introduction) || !window.Message.Text.Contains("每个项目均保留原有许可证"))
                 throw new Exception("Missing AOSP introduction or agreement");
             window.AcceptButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Labels.Use(Labels.Japanese);
+            window.ApplyLanguage();
+            window.Render();
+            if (window.AppUpdateButton.Visibility != Visibility.Visible || window.AppUpdateBadgeText.Text != "新版 v1.2.0")
+                throw new Exception("Japanese app update badge mismatch");
+            window.AboutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!window.Message.Text.Contains("各プロジェクトはそれぞれの元のライセンスを保持します"))
+                throw new Exception("Missing Japanese agreement");
+            window.AcceptButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Labels.Use(Labels.Chinese);
+            window.ApplyLanguage();
+            window.Render();
+
             var iris = app.Library.Plugins[1];
             File.WriteAllText(Path.Combine(root.FullName, "Iriscope.vst3"), "test");
             store.RecordInstall(iris.Repository, "v1.0", root.FullName, ["Iriscope.vst3"]);
             Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
+            if (args is ["--screenshots", var output])
+            {
+                app.Configure(store, (_, repo, _) =>
+                {
+                    if (repo == AppUpdateChecker.DefaultRepository)
+                        return Task.FromResult(new PluginRelease("v1.2.1", repo.Url + "/releases/tag/v1.2.1", false, null, null));
+                    bool suite = repo.Name == "Multi-Compressor";
+                    var asset = new ReleaseAsset(suite ? "Suite.zip" : "Iriscope.vst3", repo.Url, suite ? 26020698 : 4576256, null);
+                    return Task.FromResult(new PluginRelease(suite ? "0.8.1" : "v1.1", repo.Url, suite, asset, null));
+                }, currentVersion: "1.2.1");
+                Task.Run(() => Task.WhenAll(app.Library.CheckAsync(default), app.AppUpdate.CheckAsync(default))).GetAwaiter().GetResult();
+                var shot = new MainWindow(app);
+                foreach (var (lang, fileName) in new[]
+                {
+                    (Labels.Chinese, "aosp-main"),
+                    (Labels.English, "aosp-main-en"),
+                    (Labels.Japanese, "aosp-main-ja")
+                })
+                {
+                    Labels.Use(lang);
+                    shot.ApplyLanguage();
+                    shot.Render();
+                    shot.PathText.Text = LibraryStore.DefaultDirectory;
+                    CheckLayout(shot, 1000, 525, fileName, [output]);
+                }
+                Labels.Use(Labels.Chinese);
+                Console.WriteLine("PASS 3-language screenshots");
+                return;
+            }
             window.SetCompact(true);
             CheckLayout(window, 812, 460, "rows", args);
             if (window.Items.Items[1] is not PluginTile { Updating: true, CanAct: true, Action: "更新" })

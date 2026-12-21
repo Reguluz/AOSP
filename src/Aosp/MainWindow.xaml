@@ -5,7 +5,7 @@
  Title="AOSP  ·  Alliance of Open-source Sound Plugins" Icon="Assets/Aosp.ico"
  Width="1000" Height="525" MinWidth="812" MinHeight="460" WindowStartupLocation="CenterScreen"
  Background="{StaticResource Base}" Foreground="{StaticResource Ink}" WindowStyle="None"
- FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13" Language="zh-CN"
+ FontFamily="Segoe UI, Microsoft YaHei UI, Yu Gothic UI" FontSize="13" Language="zh-CN"
  UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
  KeyDown="OnKey" StateChanged="OnWindowState" Closing="OnClosing">
  <shell:WindowChrome.WindowChrome>
@@ -64,7 +64,7 @@
                 </ProgressBar>
             </Grid>
             <Button Grid.Column="1" Content="{DynamicResource Labels.Cancel}" Click="CancelTransfer" IsEnabled="{Binding CanCancel}"
-                    Width="68" Padding="2,0" ToolTip="{DynamicResource Labels.CancelHint}"/>
+                    MinWidth="68" Padding="8,0" ToolTip="{DynamicResource Labels.CancelHint}"/>
           </Grid>
         </Grid>
         <DataTemplate.Triggers>
@@ -307,8 +307,8 @@
                     <StackPanel x:Name="SettingsPanel">
                         <DockPanel Margin="0,0,0,12">
                             <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Width="150" Height="30"
-                                      Foreground="Black" AutomationProperties.Name="语言 / Language"/>
-                            <TextBlock Text="语言 / Language" VerticalAlignment="Center"/>
+                                      Foreground="Black" AutomationProperties.Name="语言 / Language / 言語"/>
+                            <TextBlock Text="语言 / Language / 言語" VerticalAlignment="Center"/>
                         </DockPanel>
                         <TextBlock Text="{DynamicResource Labels.FolderHint}"
                                    TextWrapping="Wrap" Style="{StaticResource Caption}"/>
@@ -338,7 +338,7 @@
                     <Grid>
                         <Button HorizontalAlignment="Left" x:Name="ExitButton" Style="{StaticResource Plain}" Click="Exit" Content="{DynamicResource Labels.Quit}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="{DynamicResource Labels.Cancel}" x:Name="CancelButton" Width="78" Click="Dismiss" Margin="0,0,10,0"/>
+                            <Button Content="{DynamicResource Labels.Cancel}" x:Name="CancelButton" MinWidth="78" Padding="12,0" Click="Dismiss" Margin="0,0,10,0"/>
                             <Button x:Name="AcceptButton" Click="Accept" MinWidth="92" Style="{StaticResource Accent}" IsDefault="True"/>
                         </StackPanel>
                     </Grid>

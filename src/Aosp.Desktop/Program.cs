@@ -216,12 +216,12 @@ public sealed class LibraryWindow : Window
         }
         var language = new ComboBox
         {
-            ItemsSource = Labels.Languages, SelectedIndex = Labels.Language == Labels.English ? 1 : 0, Width = 148
+            ItemsSource = Labels.Languages, SelectedIndex = Labels.LanguageIndex, Width = 148
         };
         var title = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 20), Children =
         {
             new TextBlock { Text = Labels.Preferences, FontSize = 26, FontWeight = FontWeight.Bold },
-            Line(new TextBlock { Text = "语言 / Language", VerticalAlignment = VerticalAlignment.Center }, language),
+            Line(new TextBlock { Text = Labels.LanguageField, VerticalAlignment = VerticalAlignment.Center }, language),
             new TextBlock { Text = Labels.PathHelp,
                 Foreground = Muted, TextWrapping = TextWrapping.Wrap }
         }};
@@ -230,7 +230,7 @@ public sealed class LibraryWindow : Window
             try
             {
                 if (library.HasPendingInstalls) throw new InvalidOperationException(Labels.Wait);
-                var selected = language.SelectedIndex == 1 ? Labels.English : Labels.Chinese;
+                var selected = Labels.LanguageFromIndex(language.SelectedIndex);
                 store.SavePreferences(fields.Select(field => field()), selected);
                 Labels.Use(selected);
                 ApplyLanguage();

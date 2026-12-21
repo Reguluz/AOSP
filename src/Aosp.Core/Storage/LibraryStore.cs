@@ -81,6 +81,7 @@ public sealed class LibraryStore
     {
         null => Labels.SystemLanguage(),
         Labels.Chinese => Labels.Chinese,
+        Labels.Japanese => Labels.Japanese,
         _ => Labels.English
     };
 

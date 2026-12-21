@@ -10,8 +10,13 @@ public static class ProjectAgreement
             using var stream = typeof(ProjectAgreement).Assembly.GetManifestResourceStream("Aosp.Core.Agreement.md")
                 ?? throw new InvalidOperationException("Missing AGREEMENT.md");
             using var reader = new StreamReader(stream);
-            var sections = reader.ReadToEnd().ReplaceLineEndings("\n").Split("\n---\n", 2);
-            var section = sections[Labels.Language == Labels.Chinese ? 1 : 0];
+            var sections = reader.ReadToEnd().ReplaceLineEndings("\n").Split("\n---\n", 3);
+            var section = Labels.Language switch
+            {
+                Labels.Chinese => sections[1],
+                Labels.Japanese when sections.Length > 2 => sections[2],
+                _ => sections[0]
+            };
             var lines = section.Split('\n').Where(line => !line.StartsWith('['))
                 .Select(line => line.StartsWith("- ") ? "• " + line[2..] : line.TrimStart('#', ' '))
                 .Select(line => line.Replace("**", ""));
