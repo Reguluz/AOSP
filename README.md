@@ -1,5 +1,7 @@
 # AOSP · Alliance of Open-source Sound Plugins
 
+**简体中文** · [English](README.en.md)
+
 ## Linux 和 macOS 桌面版（universal 分支）
 
 安装 .NET 10 SDK，然后在项目根目录运行以下命令。Linux 需要 X11 或 XWayland、字体和常用桌面依赖。
@@ -33,6 +35,23 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 3. 关闭正在使用插件的宿主软件，点击**安装**或**更新**。多个任务会依次执行，可单独取消。完成后，在宿主软件中重新扫描插件。
 4. 点击**添加订阅**并粘贴仓库地址，或点击垃圾桶图标移除订阅。也可以编辑与程序同目录的 `subscriptions.json`，保存后按 **F5** 刷新。
 5. 关闭窗口后，AOSP 会留在系统托盘。右键点击托盘图标，选择**退出 AOSP** 即可彻底退出。
+
+## 其他插件格式的常用目录
+
+**AOSP 目前仅安装 VST3。** 下表用于查找通过其他工具安装的插件。修改 VST3 目录不会转换插件格式。请使用发布者提供的安装程序安装以下格式。
+
+| 格式 | 系统 | 当前用户 | 所有用户 |
+| --- | --- | --- | --- |
+| AAX (`.aaxplugin`) | Windows x64 | — | `C:\Program Files\Common Files\Avid\Audio\Plug-Ins` |
+| AAX | macOS | — | `/Library/Application Support/Avid/Audio/Plug-Ins` |
+| CLAP (`.clap`) | Windows | `%LOCALAPPDATA%\Programs\Common\CLAP` | `%COMMONPROGRAMFILES%\CLAP` |
+| CLAP | macOS | `~/Library/Audio/Plug-Ins/CLAP` | `/Library/Audio/Plug-Ins/CLAP` |
+| CLAP | Linux | `~/.clap` | `/usr/lib/clap` |
+| AUv2 (`.component`) | macOS | `~/Library/Audio/Plug-Ins/Components` | `/Library/Audio/Plug-Ins/Components` |
+
+CLAP 宿主还会搜索 `CLAP_PATH` 中列出的目录。Windows 使用分号分隔路径，Linux 和 macOS 使用冒号。AUv3 扩展随所属应用一起安装，无需复制到 AUv2 目录。
+
+参考资料包括 [CLAP 规范](https://github.com/free-audio/clap/blob/main/include/clap/entry.h)、[Apple 的 Audio Units 说明](https://support.apple.com/en-us/102239) 和 [JUCE 的 AAX 默认安装目录](https://github.com/juce-framework/JUCE/blob/master/extras/Build/CMake/JUCEUtils.cmake)。
 
 ## 默认插件版权说明
 
