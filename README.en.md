@@ -50,6 +50,7 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 3. Close any host using the plugins. Choose **安装** (Install) or **更新** (Update). Jobs run in sequence and can be cancelled individually. Rescan plugins in your host when finished.
 4. Click **添加订阅** (Subscribe) and paste a repository URL. Use the trash icon to remove a subscription. You can also edit `subscriptions.json` beside the executable and press **F5** to reload.
 5. Closing the window leaves AOSP in the system tray. Right-click its icon and choose **退出 AOSP** (Quit AOSP) to exit.
+6. AOSP automatically checks for new AOSP releases and notifies you in the title bar, system tray, and **Settings** (or **About AOSP** on macOS/Linux) with a direct link to the release page.
 
 ## Format selection and installation folders
 

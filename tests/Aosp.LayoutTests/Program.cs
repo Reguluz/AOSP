@@ -35,14 +35,32 @@ internal static class Program
             store.SavePreferences(store.Preferences(), Labels.Chinese);
             app.Configure(store, (_, repo, _) =>
             {
+                if (repo == AppUpdateChecker.DefaultRepository)
+                {
+                    var appAsset = new ReleaseAsset("AOSP-v1.2.0-win-x64.zip", repo.Url + "/releases/download/v1.2.0/AOSP-v1.2.0-win-x64.zip", 30_408_704, null);
+                    return Task.FromResult(new PluginRelease("v1.2.0", repo.Url + "/releases/tag/v1.2.0", false, appAsset, null));
+                }
                 bool suite = repo.Name == "Multi-Compressor";
                 var asset = new ReleaseAsset(suite ? "Suite.zip" : "Iriscope.vst3", repo.Url, suite ? 26020698 : 4576256, null);
                 return Task.FromResult(new PluginRelease(suite ? "0.8.1" : "v1.1", repo.Url, suite, asset, null));
-            });
+            }, currentVersion: "1.1.0");
             Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
             var window = new MainWindow(app);
             window.Render();
+            if (window.AppUpdateButton.Visibility != Visibility.Collapsed)
+                throw new Exception("App update badge should be hidden before check");
+            Task.Run(() => app.AppUpdate.CheckAsync(default)).GetAwaiter().GetResult();
+            window.Render();
+            if (window.AppUpdateButton.Visibility != Visibility.Visible || window.AppUpdateBadgeText.Text != "新版本 v1.2.0")
+                throw new Exception("App update badge missing after update check");
             CheckLayout(window, 1000, 525, "cards", args);
+            window.ShowAppUpdateDialog();
+            if (window.Overlay.Visibility != Visibility.Visible || window.DialogTitle.Text != Labels.AppUpdateTitle ||
+                !window.Message.Text.Contains("AOSP-v1.2.0-win-x64.zip"))
+                throw new Exception("App update dialog content mismatch");
+            window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Overlay.Visibility != Visibility.Collapsed)
+                throw new Exception("App update dialog did not dismiss");
             window.AboutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!window.Message.Text.Contains(Labels.Introduction) || !window.Message.Text.Contains("每个项目均保留原有许可证"))
                 throw new Exception("Missing AOSP introduction or agreement");

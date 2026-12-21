@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -34,8 +35,10 @@ public sealed class LibraryWindow : Window
     private readonly HttpClient http;
     private static readonly IBrush Accent = Brush.Parse("#87D9FF");
     private static readonly IBrush Muted = Brush.Parse("#ACBBD0");
+    public static string CurrentVersion { get; } = AppVersion.FromAssembly(typeof(LibraryWindow).Assembly);
     private readonly DockPanel main;
     private readonly PluginLibrary library;
+    private readonly AppUpdateChecker appUpdate;
     private readonly PluginInstaller installer;
     private readonly LibraryStore store;
     private readonly StackPanel rows = new() { Spacing = 10 };
@@ -43,12 +46,13 @@ public sealed class LibraryWindow : Window
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox source = new();
     private readonly Button aboutButton;
+    private readonly Button appUpdateButton;
     private readonly Button preferencesButton;
     private readonly Button checkButton;
     private readonly Button subscribeButton;
     private readonly CancellationTokenSource lifetime = new();
 
-    public LibraryWindow(LibraryStore store, HttpMessageHandler? handler = null)
+    public LibraryWindow(LibraryStore store, HttpMessageHandler? handler = null, string? currentVersion = null)
     {
         this.store = store;
         store.InitializeLanguage();
@@ -59,9 +63,10 @@ public sealed class LibraryWindow : Window
         http.Timeout = TimeSpan.FromSeconds(60);
         status.Foreground = Accent;
         message.Foreground = Muted;
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("AOSP/1.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"AOSP/{CurrentVersion}");
         var clients = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
         library = new PluginLibrary(store, (format, repo, token) => clients[format].GetLatestAsync(repo, token));
+        appUpdate = new AppUpdateChecker(currentVersion ?? CurrentVersion, (repo, token) => clients[PluginFormat.VST3].GetLatestAsync(repo, token));
 
         installer = new PluginInstaller(http);
         aboutButton = ActionButton("AOSP", ShowAbout);
@@ -71,6 +76,9 @@ public sealed class LibraryWindow : Window
         aboutButton.Background = Brushes.Transparent;
         aboutButton.BorderThickness = new Thickness(0);
         aboutButton.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+        appUpdateButton = ActionButton("", OpenAppUpdate);
+        appUpdateButton.Classes.Add("accent");
+        appUpdateButton.IsVisible = false;
         preferencesButton = ActionButton(Labels.Preferences, Preferences);
         checkButton = ActionButton(Labels.Check, Refresh);
         subscribeButton = ActionButton(Labels.Subscribe, async () =>
@@ -96,7 +104,7 @@ public sealed class LibraryWindow : Window
                     }},
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children =
                     {
-                        preferencesButton, checkButton
+                        appUpdateButton, preferencesButton, checkButton
                     }}),
                 new Separator { Margin = new Thickness(0, 4) },
                 Line(source, subscribeButton),
@@ -111,6 +119,7 @@ public sealed class LibraryWindow : Window
         };
         Content = main;
         library.Changed += Render;
+        appUpdate.Changed += Render;
         Opened += async (_, _) =>
         {
             try { await Refresh(); }
@@ -142,14 +151,37 @@ public sealed class LibraryWindow : Window
             ActionButton(Labels.Ok, () => { Content = main; aboutButton.Focus(); return Task.CompletedTask; }));
         DockPanel.SetDock(heading, Dock.Top);
         heading.Margin = new Thickness(0, 0, 0, 16);
+        string updateText = appUpdate.Checking ? Labels.CheckingAppUpdate
+            : appUpdate.Error != null ? Labels.AppUpdateCheckFailed(appUpdate.Error)
+            : appUpdate.HasUpdate && appUpdate.LatestRelease is { } latest ? Labels.AppUpdateFound(latest.Version)
+            : appUpdate.LastCheck is { } checkedAt ? Labels.AppUpToDate(checkedAt)
+            : Labels.AppUpdateIdle;
+        var versionRow = new StackPanel { Spacing = 4, Children =
+        {
+            new TextBlock { Text = Labels.AppVersionLabel(appUpdate.CurrentVersion), FontWeight = FontWeight.SemiBold },
+            new TextBlock { Text = updateText, Foreground = Muted, TextWrapping = TextWrapping.Wrap }
+        }};
+        Control versionHeader = appUpdate.HasUpdate
+            ? Line(versionRow, ActionButton(Labels.OpenReleasePage, OpenAppUpdate))
+            : versionRow;
         var body = new StackPanel { Spacing = 16, Children =
         {
+            versionHeader,
             new TextBlock { Text = Labels.Introduction, Foreground = Accent, TextWrapping = TextWrapping.Wrap }
         }};
         foreach (var paragraph in ProjectAgreement.Text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
             body.Children.Add(new TextBlock { Text = paragraph, TextWrapping = TextWrapping.Wrap });
         Content = new DockPanel { Margin = new Thickness(24), Children =
             { heading, new ScrollViewer { Content = body } } };
+        return Task.CompletedTask;
+    }
+
+    private Task OpenAppUpdate()
+    {
+        if (appUpdate.LatestRelease is not { } release) return Task.CompletedTask;
+        var uri = new Uri(release.Url);
+        if (uri.Scheme != "https") throw new InvalidDataException(Labels.BadUrl);
+        Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         return Task.CompletedTask;
     }
 
@@ -224,7 +256,9 @@ public sealed class LibraryWindow : Window
         CornerRadius = new CornerRadius(10), Padding = new Thickness(18), Child = content
     };
 
-    private Task Refresh() => library.CheckAsync(lifetime.Token, force: true);
+    private Task Refresh() => Task.WhenAll(
+        library.CheckAsync(lifetime.Token, force: true),
+        appUpdate.CheckAsync(lifetime.Token, force: true));
 
     private static DockPanel Line(Control content, Control actions)
     {
@@ -248,6 +282,16 @@ public sealed class LibraryWindow : Window
 
     private void Render()
     {
+        if (appUpdate.HasUpdate && appUpdate.LatestRelease is { } appRelease)
+        {
+            appUpdateButton.Content = Labels.AppUpdateBadge(appRelease.Version);
+            ToolTip.SetTip(appUpdateButton, Labels.AppUpdateBadgeTip(appUpdate.CurrentVersion, appRelease.Version));
+            appUpdateButton.IsVisible = true;
+        }
+        else
+        {
+            appUpdateButton.IsVisible = false;
+        }
         status.Text = library.ConfigurationError ?? (library.Checking ? Labels.CheckingUpdates :
             Labels.Summary(library.FormatSummary, library.Plugins.Count));
         rows.Children.Clear();

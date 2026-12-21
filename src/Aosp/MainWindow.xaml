@@ -201,14 +201,22 @@
                 </Button>
             </Border>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button x:Name="AppUpdateButton" Style="{StaticResource Accent}" Height="28" Padding="11,0" Margin="0,0,10,0"
+                        VerticalAlignment="Center" Visibility="Collapsed" Click="ShowAppUpdate"
+                        AutomationProperties.Name="{DynamicResource Labels.AppUpdateTitle}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE895;" Style="{StaticResource Symbol}" FontSize="12" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="AppUpdateBadgeText" FontSize="12" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource CaptionButton}" FontSize="17" Width="50" Content="&#xE713;" Click="Settings" ToolTip="{DynamicResource Labels.Settings}" AutomationProperties.Name="{DynamicResource Labels.Settings}"/>
                 <Border Width="1" Background="{StaticResource Stroke}"/>
                 <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize" ToolTip="{DynamicResource Labels.Minimize}" AutomationProperties.Name="{DynamicResource Labels.Minimize}"/>
                 <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize" ToolTip="{DynamicResource Labels.Maximize}" AutomationProperties.Name="{DynamicResource Labels.Maximize}"/>
                 <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="HideWindow" ToolTip="{DynamicResource Labels.Close}" AutomationProperties.Name="{DynamicResource Labels.Close}"/>
             </StackPanel>
-            <TextBlock VerticalAlignment="Center" Text="ALLIANCE OF OPEN-SOURCE SOUND PLUGINS"
-                       FontSize="12" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Dim}" Margin="20,2,0,0">
+            <TextBlock VerticalAlignment="Center" Text="ALLIANCE OF OPEN-SOURCE SOUND PLUGINS" TextTrimming="CharacterEllipsis"
+                       FontSize="12" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Dim}" Margin="20,2,12,0">
                 <TextBlock.LayoutTransform><ScaleTransform ScaleX="1.13"/></TextBlock.LayoutTransform>
             </TextBlock>
         </DockPanel>
@@ -309,6 +317,18 @@
                         <CheckBox x:Name="StartAtLogin" Content="{DynamicResource Labels.Login}"/>
                         <TextBlock Text="{DynamicResource Labels.Interval}" Margin="0,10,0,0" Style="{StaticResource Caption}"/>
                         <TextBlock x:Name="DownloadsHint" Margin="0,5,0,0" Style="{StaticResource Caption}"/>
+                        <Separator Margin="0,17,0,17" Background="{StaticResource Stroke}"/>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="DownloadAppUpdateButton" Content="{DynamicResource Labels.OpenReleasePage}" Click="OpenAppUpdate"
+                                        Style="{StaticResource Accent}" Height="30" Padding="12,0" Margin="0,0,8,0" Visibility="Collapsed"/>
+                                <Button x:Name="CheckAppUpdateButton" Content="{DynamicResource Labels.Check}" Click="CheckAppUpdate" Height="30" Padding="12,0"/>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="AppVersionText"/>
+                                <TextBlock x:Name="AppUpdateStatus" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
                     </StackPanel>
                     <TextBlock x:Name="Message" TextWrapping="Wrap" FontSize="14" LineHeight="23"/>
                     <TextBlock x:Name="DialogError" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#FFAD89" Margin="0,12,0,0"/>

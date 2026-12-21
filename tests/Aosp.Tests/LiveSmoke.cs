@@ -10,7 +10,7 @@ public static class LiveSmoke
     {
         using var http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
             { Timeout = TimeSpan.FromSeconds(40) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("AOSP/1.1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("AOSP/" + AppVersion.FromAssembly(typeof(AppUpdateChecker).Assembly));
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(6));
         var releases = new ReleaseClient(http);
         var installer = new PluginInstaller(http);

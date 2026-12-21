@@ -91,6 +91,31 @@ try
     Controls<ComboBox>().Single().SelectedIndex = 0;
     Click("Save settings");
     if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back");
+    window.Close();
+
+    var updateWindow = new LibraryWindow(store, new SelfUpdateFeed(), currentVersion: "1.1.0");
+    window = updateWindow;
+    updateWindow.Show();
+    for (int i = 0; i < 300 && !Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "新版本 v1.2.0")); i++)
+    {
+        Dispatcher.UIThread.RunJobs();
+        Thread.Sleep(10);
+    }
+    if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "新版本 v1.2.0")))
+        throw new Exception("Desktop self-update badge missing");
+    Click("偏好设置");
+    Controls<ComboBox>().Single().SelectedIndex = 1;
+    Click("保存设置");
+    if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "Update v1.2.0")))
+        throw new Exception("English desktop self-update badge missing");
+    Click("AOSP");
+    if (!Controls<TextBlock>().Any(t => t.Text == "AOSP  v1.1.0") ||
+        !Controls<TextBlock>().Any(t => t.Text == "Update available: v1.2.0"))
+        throw new Exception("About view missing version or update status");
+    Click("OK");
+    Click("Preferences");
+    Controls<ComboBox>().Single().SelectedIndex = 0;
+    Click("Save settings");
     if (args is ["--screenshots", var output])
     {
         // Use fictional projects and an offline release feed. No user configuration is read.
@@ -132,6 +157,19 @@ try
     Console.WriteLine("PASS DesktopTests");
 }
 finally { root.Delete(true); }
+
+sealed class SelfUpdateFeed : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        if (request.RequestUri!.AbsolutePath.EndsWith(".atom"))
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("""[{"tag_name":"v1.2.0","assets":[{"name":"AOSP-v1.2.0-win-x64.zip","size":30000000}]}]""")
+        });
+    }
+}
 
 sealed class DemoFeed : HttpMessageHandler
 {

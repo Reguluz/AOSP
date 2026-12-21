@@ -21,6 +21,7 @@ public partial class MainWindow : Window
 
     private readonly App app;
     private PluginLibrary Library => app.Library;
+    private AppUpdateChecker AppUpdate => app.AppUpdate;
     private readonly Dictionary<PluginStatus, PluginTile> tiles = [];
     private Button selected;
     private bool compact;
@@ -37,6 +38,7 @@ public partial class MainWindow : Window
         Items.ItemTemplate = (DataTemplate)Resources["CardTemplate"];
         SizeChanged += (_, _) => UpdateColumns();
         Library.Changed += () => { if (IsVisible) Render(); };
+        AppUpdate.Changed += () => { if (IsVisible) Render(); };
         IsVisibleChanged += (_, _) => { if (IsVisible) Render(); };
         JsonLink.ToolTip = app.Store.SubscriptionsPath;
     }
@@ -77,6 +79,8 @@ public partial class MainWindow : Window
         Resources["Labels.Login"] = Labels.Login;
         Resources["Labels.Interval"] = Labels.Interval;
         Resources["Labels.Quit"] = Labels.Quit;
+        Resources["Labels.AppUpdateTitle"] = Labels.AppUpdateTitle;
+        Resources["Labels.OpenReleasePage"] = Labels.OpenReleasePage;
         MaxButton.ToolTip = WindowState == WindowState.Maximized ? Labels.Restore : Labels.Maximize;
         app.TranslateTray();
     }
@@ -107,7 +111,18 @@ public partial class MainWindow : Window
             button.Foreground = active ? (Brush)FindResource("Base") :
                 (Brush)FindResource(button == Updates && updates > 0 ? "Link" : "Dim");
         }
-        RefreshButton.IsEnabled = !Library.Checking;
+        RefreshButton.IsEnabled = !Library.Checking && !AppUpdate.Checking;
+        if (AppUpdate.HasUpdate && AppUpdate.LatestRelease is { } appRelease)
+        {
+            AppUpdateBadgeText.Text = Labels.AppUpdateBadge(appRelease.Version);
+            AppUpdateButton.ToolTip = Labels.AppUpdateBadgeTip(AppUpdate.CurrentVersion, appRelease.Version);
+            AppUpdateButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            AppUpdateButton.Visibility = Visibility.Collapsed;
+        }
+        if (SettingsPanel.Visibility == Visibility.Visible) UpdateAppSection();
         FormatLabel.Text = Library.FormatSummary;
         PathText.Text = Library.Targets.Count > 1 ? Labels.FolderCount(Library.Targets.Count) : Library.Directory;
         PathText.ToolTip = string.Join("\n", Library.Targets.Select(t => $"{t.Format} · {t.Directory}"));
@@ -323,6 +338,7 @@ public partial class MainWindow : Window
             }
             DownloadsHint.Text = Labels.Downloads(PluginInstaller.DownloadsDirectory);
             DownloadsHint.ToolTip = DownloadsHint.Text;
+            UpdateAppSection();
             ShowPanel(Labels.Settings, Labels.Save, () =>
             {
                 if (Library.HasPendingInstalls)
@@ -342,8 +358,62 @@ public partial class MainWindow : Window
     private void ShowAbout(object sender, RoutedEventArgs e)
     {
         if (Overlay.IsVisible) return;
-        Info(Labels.About, Labels.Introduction + "\n\n" + ProjectAgreement.Text);
+        Info(Labels.About, Labels.AppVersionLabel(AppUpdate.CurrentVersion) + "\n\n" + Labels.Introduction + "\n\n" + ProjectAgreement.Text);
         DialogScroll.ScrollToTop();
+    }
+
+    private void UpdateAppSection()
+    {
+        AppVersionText.Text = Labels.AppVersionLabel(AppUpdate.CurrentVersion);
+        CheckAppUpdateButton.IsEnabled = !AppUpdate.Checking;
+        CheckAppUpdateButton.Content = AppUpdate.Checking ? Labels.Checking : Labels.Check;
+        DownloadAppUpdateButton.Visibility = AppUpdate.HasUpdate ? Visibility.Visible : Visibility.Collapsed;
+        if (AppUpdate.Checking)
+        {
+            AppUpdateStatus.Text = Labels.CheckingAppUpdate;
+            AppUpdateStatus.Foreground = (Brush)FindResource("Link");
+        }
+        else if (AppUpdate.Error != null)
+        {
+            AppUpdateStatus.Text = Labels.AppUpdateCheckFailed(AppUpdate.Error);
+            AppUpdateStatus.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xAD, 0x89));
+        }
+        else if (AppUpdate.HasUpdate && AppUpdate.LatestRelease is { } release)
+        {
+            AppUpdateStatus.Text = Labels.AppUpdateFound(release.Version);
+            AppUpdateStatus.Foreground = (Brush)FindResource("Link");
+        }
+        else if (AppUpdate.LastCheck is { } checkedAt)
+        {
+            AppUpdateStatus.Text = Labels.AppUpToDate(checkedAt);
+            AppUpdateStatus.Foreground = new SolidColorBrush(Color.FromRgb(0x69, 0xD5, 0xAA));
+        }
+        else
+        {
+            AppUpdateStatus.Text = Labels.AppUpdateIdle;
+            AppUpdateStatus.Foreground = (Brush)FindResource("Dim");
+        }
+        AppUpdateStatus.ToolTip = AppUpdateStatus.Text;
+    }
+
+    private void ShowAppUpdate(object sender, RoutedEventArgs e) => ShowAppUpdateDialog();
+
+    internal void ShowAppUpdateDialog()
+    {
+        if (!AppUpdate.HasUpdate || AppUpdate.LatestRelease is not { } release) return;
+        string packageLine = release.Asset is { } asset
+            ? Labels.AppUpdatePackage(asset.Name, asset.Size > 0 ? $"  ·  {asset.Size / 1048576d:0.#} MB" : "")
+            : "";
+        string preview = release.Prerelease ? $"  ({Labels.Prerelease})" : "";
+        ShowPanel(Labels.AppUpdateTitle, Labels.OpenReleasePage, () => Open(release.Url),
+            Labels.AppUpdatePrompt(AppUpdate.CurrentVersion, release.Version, preview, packageLine));
+    }
+
+    private void CheckAppUpdate(object sender, RoutedEventArgs e) => app.CheckAppUpdate(true);
+
+    private void OpenAppUpdate(object sender, RoutedEventArgs e)
+    {
+        if (AppUpdate.LatestRelease is { } release) Open(release.Url);
     }
 
     private void Info(string title, string text) => ShowPanel(title, Labels.Ok, null, text);

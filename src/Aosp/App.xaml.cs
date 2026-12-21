@@ -13,6 +13,7 @@ public partial class App : Application
     private EventWaitHandle? wake;
     private RegisteredWaitHandle? wakeListener;
     private Forms.NotifyIcon? tray;
+    private Forms.ToolStripMenuItem? appUpdateMenuItem;
     private FileStream? executable;
     private readonly DispatcherTimer timer = new(DispatcherPriority.Background);
     private readonly CancellationTokenSource lifetime = new();
@@ -25,8 +26,11 @@ public partial class App : Application
     private MainWindow? window;
     private bool closing;
     private string? notified;
+    private string? notifiedAppVersion;
+    public static string CurrentVersion { get; } = AppVersion.FromAssembly(typeof(App).Assembly);
     public LibraryStore Store { get; private set; } = null!;
     public PluginLibrary Library { get; private set; } = null!;
+    public AppUpdateChecker AppUpdate { get; private set; } = null!;
     public bool Exiting { get; private set; }
     public HttpClient Http => http;
 
@@ -54,7 +58,7 @@ public partial class App : Application
             // Keep the file in place until exit, including while hidden in the tray.
             executable = File.OpenRead(Environment.ProcessPath!);
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AOSP");
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("AOSP/1.1.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"AOSP/{CurrentVersion}");
             var releases = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
             Configure(new LibraryStore(data, AppContext.BaseDirectory), async (format, repo, token) =>
             {
@@ -80,26 +84,31 @@ public partial class App : Application
         }
     }
 
-    internal void Configure(LibraryStore store, Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup)
+    internal void Configure(LibraryStore store, Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup,
+        string? currentVersion = null)
     {
         Store = store;
         store.InitializeLanguage();
         Library = new PluginLibrary(store, lookup);
+        AppUpdate = new AppUpdateChecker(currentVersion ?? CurrentVersion, (repo, ct) => lookup(PluginFormat.VST3, repo, ct));
     }
 
     internal void TranslateTray()
     {
         if (tray?.ContextMenuStrip is not { } menu) return;
         menu.Items[0].Text = Labels.Open;
-        menu.Items[1].Text = Labels.Check;
-        menu.Items[3].Text = Labels.Quit;
-        tray.Text = Labels.Tray;
+        menu.Items[2].Text = Labels.Check;
+        menu.Items[4].Text = Labels.Quit;
+        UpdateTray(notify: false);
     }
 
     private void CreateTray()
     {
         var menu = new Forms.ContextMenuStrip { ShowImageMargin = false };
         menu.Items.Add(Labels.Open, null, (_, _) => ShowLauncher());
+        appUpdateMenuItem = new Forms.ToolStripMenuItem { Visible = false };
+        appUpdateMenuItem.Click += (_, _) => ShowAppUpdate();
+        menu.Items.Add(appUpdateMenuItem);
         menu.Items.Add(Labels.Check, null, (_, _) => Refresh(true));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(Labels.Quit, null, (_, _) => Quit());
@@ -127,6 +136,13 @@ public partial class App : Application
         window.Activate();
     }
 
+    public void ShowAppUpdate()
+    {
+        if (closing) return;
+        ShowLauncher();
+        window?.ShowAppUpdateDialog();
+    }
+
     public void SetVisibility(bool visible)
     {
         timer.Stop();
@@ -137,13 +153,58 @@ public partial class App : Application
     public async void Refresh(bool force = false)
     {
         if (closing) return;
-        await Library.CheckAsync(lifetime.Token, force);
-        if (closing || Library.Checking || tray == null) return;
+        await Task.WhenAll(Library.CheckAsync(lifetime.Token, force), AppUpdate.CheckAsync(lifetime.Token, force));
+        UpdateTray(notify: true);
+    }
+
+    public async void CheckAppUpdate(bool force = true)
+    {
+        if (closing) return;
+        await AppUpdate.CheckAsync(lifetime.Token, force);
+        UpdateTray(notify: true);
+    }
+
+    private void UpdateTray(bool notify)
+    {
+        if (closing || tray == null) return;
+        var appRelease = AppUpdate.HasUpdate ? AppUpdate.LatestRelease : null;
         var updates = Library.Plugins.Where(p => p.HasUpdate && p.Error == null).ToArray();
-        tray.Text = updates.Length == 0 ? Labels.Tray : Labels.TrayUpdates(updates.Length);
+        if (appUpdateMenuItem != null)
+        {
+            appUpdateMenuItem.Visible = appRelease != null;
+            if (appRelease != null) appUpdateMenuItem.Text = Labels.TrayAppUpdateItem(appRelease.Version);
+        }
+
+        string text = (appRelease != null, updates.Length > 0) switch
+        {
+            (true, true) => Labels.TrayAppAndPlugins(appRelease!.Version, updates.Length),
+            (true, false) => Labels.TrayAppUpdate(appRelease!.Version),
+            (false, true) => Labels.TrayUpdates(updates.Length),
+            _ => Labels.Tray
+        };
+        tray.Text = text.Length <= 63 ? text : text[..63];
+
+        if (!notify || Library.Checking || AppUpdate.Checking) return;
         var signature = string.Join("|", updates.Select(p => p.Repository.Key + "@" + p.Release!.Version));
-        if (window?.IsVisible != true && updates.Length != 0 && notified != signature)
-            tray.ShowBalloonTip(4000, Labels.UpdatesAvailable, string.Join(Labels.Language == Labels.English ? ", " : "、", updates.Take(4).Select(p => p.Repository.Name)), Forms.ToolTipIcon.Info);
+        bool newApp = appRelease != null && notifiedAppVersion != appRelease.Version;
+        bool newPlugins = updates.Length != 0 && notified != signature;
+        string separator = Labels.Language == Labels.English ? ", " : "、";
+        if (window?.IsVisible != true && (newApp || newPlugins))
+        {
+            if (newApp && newPlugins)
+                tray.ShowBalloonTip(4000, Labels.AppAndPluginsUpdatesTitle,
+                    Labels.AppAndPluginsUpdatesBody(appRelease!.Version, string.Join(separator, updates.Take(3).Select(p => p.Repository.Name))),
+                    Forms.ToolTipIcon.Info);
+            else if (newApp)
+                tray.ShowBalloonTip(4000, Labels.AppUpdateTitle,
+                    Labels.AppUpdateBalloonBody(appRelease!.Version, AppUpdate.CurrentVersion),
+                    Forms.ToolTipIcon.Info);
+            else
+                tray.ShowBalloonTip(4000, Labels.UpdatesAvailable,
+                    string.Join(separator, updates.Take(4).Select(p => p.Repository.Name)),
+                    Forms.ToolTipIcon.Info);
+        }
+        if (AppUpdate.Error == null) notifiedAppVersion = appRelease?.Version;
         notified = signature;
     }
 

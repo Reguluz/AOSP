@@ -8,6 +8,7 @@ if (args is ["--live"])
 
 var groups = new Dictionary<string, Func<Task>>(StringComparer.OrdinalIgnoreCase)
 {
+    [nameof(AppUpdateTests)] = AppUpdateTests.RunAsync,
     [nameof(InstallationTests)] = InstallationTests.RunAsync,
     [nameof(LibraryTests)] = LibraryTests.RunAsync,
     [nameof(QueueTests)] = QueueTests.RunAsync,

@@ -211,4 +211,27 @@ public static class Labels
     public static string Versions(string local, string latest) => En ? $"Local {local}    Latest {latest}" : $"本地 {local}    最新 {latest}";
     public static string Query => En ? "Looking up releases…" : "正在查询…";
     public static string NoPackage => En ? "No compatible package for this platform" : "没有适用于当前平台的安装包";
+    public static string AppUpdateBadge(string version) => En ? $"Update {version}" : $"新版本 {version}";
+    public static string AppUpdateBadgeTip(string current, string latest) => En
+        ? $"Current v{current}. Click to view AOSP {latest}" : $"当前版本 v{current}，点击查看 AOSP {latest}";
+    public static string AppUpdateTitle => En ? "AOSP update available" : "发现 AOSP 新版本";
+    public static string OpenReleasePage => En ? "Open release page" : "前往发布页";
+    public static string AppUpdatePackage(string name, string size) => En ? $"\nPackage  {name}{size}" : $"\n安装包  {name}{size}";
+    public static string AppUpdatePrompt(string current, string latest, string preview, string packageLine) => En
+        ? $"Current version  v{current}\nLatest version  {latest}{preview}{packageLine}\n\nOpen the GitHub release page to download the new package. Quit AOSP from the tray before replacing AOSP.exe and keep subscriptions.json."
+        : $"当前版本  v{current}\n最新版本  {latest}{preview}{packageLine}\n\n前往 GitHub 发布页下载新版压缩包。替换 AOSP.exe 前，请先从系统托盘退出 AOSP，并保留同目录的 subscriptions.json。";
+    public static string AppVersionLabel(string version) => $"AOSP  v{version}";
+    public static string CheckingAppUpdate => En ? "Checking for AOSP updates…" : "正在检查 AOSP 新版本…";
+    public static string AppUpdateCheckFailed(string error) => En ? $"Update check failed: {error}" : $"检查失败：{error}";
+    public static string AppUpdateFound(string version) => En ? $"Update available: {version}" : $"发现新版本 {version}";
+    public static string AppUpToDate(DateTime time) => En ? $"Up to date  ·  Checked {time:HH:mm:ss}" : $"已是最新版本  ·  上次检查 {time:HH:mm:ss}";
+    public static string AppUpdateIdle => En ? "Checks automatically with plugin updates" : "将在检查插件时自动检测 AOSP 新版本";
+    public static string TrayAppUpdateItem(string version) => En ? $"AOSP update available ({version})" : $"发现 AOSP 新版本 ({version})";
+    public static string TrayAppUpdate(string version) => En ? $"AOSP · Update {version}" : $"AOSP · 新版本 {version} 可用";
+    public static string TrayAppAndPlugins(string version, int count) => En ? $"AOSP {version} · Plugins: {count}" : $"AOSP {version} · {count} 个插件可更新";
+    public static string AppAndPluginsUpdatesTitle => En ? "AOSP and plugin updates available" : "AOSP 与插件有可用更新";
+    public static string AppAndPluginsUpdatesBody(string version, string plugins) => En
+        ? $"AOSP {version} available; plugins: {plugins}" : $"AOSP {version} 可用；插件：{plugins}";
+    public static string AppUpdateBalloonBody(string version, string current) => En
+        ? $"AOSP {version} is available (current v{current}). Click to view." : $"发现 AOSP {version}（当前 v{current}），点击查看。";
 }
