@@ -1,4 +1,4 @@
-# AOSP · Alliance of Open-source Sound Plugins
+# AOSP · Alliance of Opensource Sound Plugins
 
 **简体中文** · [English](README.en.md) · [日本語](README.ja.md) · [项目约定与许可声明](AGREEMENT.md#aosp-项目约定与许可声明)
 
@@ -26,3 +26,9 @@ AOSP 是一款轻量级音频插件管理器，支持从 GitHub、GitLab 和 Cod
 ## 主界面截图
 
 ![AOSP 主界面（简体中文）](docs/aosp-main.png)
+
+## 微信交流群
+
+使用微信扫描下方二维码，加入「AOSP交流」群。
+
+![AOSP 交流微信群二维码](docs/aosp-wechat.png)

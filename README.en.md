@@ -1,4 +1,4 @@
-# AOSP · Alliance of Open-source Sound Plugins
+# AOSP · Alliance of Opensource Sound Plugins
 
 [简体中文](README.md) · **English** · [日本語](README.ja.md) · [Agreement & License Notice](AGREEMENT.md)
 
@@ -26,3 +26,7 @@ AOSP is a lightweight audio plugin manager that tracks and installs releases fro
 ## Main Window
 
 ![AOSP main window (English)](docs/aosp-main-en.png)
+
+## Community
+
+[Join the AOSP community on Discord](https://discord.gg/g4kdjsuQAr)

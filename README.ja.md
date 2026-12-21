@@ -1,4 +1,4 @@
-# AOSP · Alliance of Open-source Sound Plugins
+# AOSP · Alliance of Opensource Sound Plugins
 
 [简体中文](README.md) · [English](README.en.md) · **日本語** · [規約・ライセンス表記](AGREEMENT.md#aosp-プロジェクト規約およびライセンス表記)
 
@@ -26,3 +26,7 @@ AOSP は GitHub・GitLab・Codeberg からオーディオプラグインの更�
 ## メイン画面
 
 ![AOSP メイン画面（日本語）](docs/aosp-main-ja.png)
+
+## コミュニティ
+
+[AOSP の Discord サーバーに参加する](https://discord.gg/g4kdjsuQAr)
