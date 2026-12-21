@@ -67,6 +67,7 @@ public partial class MainWindow : Window
                 (Brush)FindResource(button == Updates && updates > 0 ? "Link" : "Dim");
         }
         RefreshButton.IsEnabled = !Library.Checking;
+        FormatLabel.Text = $"{Library.Format} 安装目录";
         PathText.Text = Library.Directory;
         PathText.ToolTip = Library.Directory;
         var failures = Library.Plugins.Count(p => p.Error != null);
@@ -206,7 +207,7 @@ public partial class MainWindow : Window
         if (release.Asset is not { } asset) { Open(release.Url); return; }
         string directory = Library.Directory;
         string action = tile.Updating ? "更新" : "安装";
-        string suite = asset.Name.StartsWith("J-Sonic-Suite-0.8.1-", StringComparison.OrdinalIgnoreCase)
+        string suite = Library.Format == PluginFormat.VST3 && asset.Name.StartsWith("J-Sonic-Suite-0.8.1-", StringComparison.OrdinalIgnoreCase)
             ? "此版本包含 10 个 VST3 插件，将一并安装。\n" : "";
         ShowPanel(action + " " + tile.Name, Library.HasPendingInstalls ? "加入队列" : "确认" + action,
             () => Install(tile, release, directory),
@@ -250,14 +251,17 @@ public partial class MainWindow : Window
         {
             var startup = LoginStartup.Enabled;
             StartAtLogin.IsChecked = startup;
+            FormatBox.ItemsSource = PluginFormats.Supported;
+            FormatBox.SelectedItem = Library.Format;
             DirectoryBox.Text = Library.Directory;
             DownloadsHint.Text = $"临时下载至 {PluginInstaller.DownloadsDirectory}，安装后自动清理。";
             DownloadsHint.ToolTip = DownloadsHint.Text;
             ShowPanel("设置", "保存设置", () =>
             {
-                if (Library.HasPendingInstalls && DirectoryBox.Text != Library.Directory)
+                var format = (PluginFormat)FormatBox.SelectedItem;
+                if (Library.HasPendingInstalls && (format != Library.Format || DirectoryBox.Text != Library.Directory))
                     throw new InvalidOperationException("请在队列中的任务完成或取消后更改目录。");
-                app.Store.InstallDirectory = DirectoryBox.Text;
+                app.Store.SelectFormat(format, DirectoryBox.Text);
                 if (StartAtLogin.IsChecked != startup) LoginStartup.Enabled = StartAtLogin.IsChecked == true;
                 app.Refresh(true);
             }, panel: SettingsPanel);
@@ -265,12 +269,19 @@ public partial class MainWindow : Window
         catch (Exception ex) { Info("无法读取设置", ex.Message); }
     }
 
+    private void ChangeFormat(object sender, SelectionChangedEventArgs e)
+    {
+        if (FormatBox.SelectedItem is not PluginFormat format) return;
+        try { DirectoryBox.Text = app.Store.DirectoryFor(format); }
+        catch (Exception ex) { DirectoryBox.Clear(); Info("无法读取目录", ex.Message); }
+    }
+
     private void ResetDirectory(object sender, RoutedEventArgs e) =>
-        DirectoryBox.Text = LibraryStore.DefaultDirectory;
+        DirectoryBox.Text = ((PluginFormat)FormatBox.SelectedItem).DefaultPath();
 
     private void Browse(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "选择 VST3 安装目录", Multiselect = false };
+        var dialog = new OpenFolderDialog { Title = $"选择 {FormatBox.SelectedItem} 安装目录", Multiselect = false };
         if (Directory.Exists(DirectoryBox.Text)) dialog.InitialDirectory = DirectoryBox.Text;
         if (dialog.ShowDialog(this) == true) DirectoryBox.Text = dialog.FolderName;
     }

@@ -10,7 +10,7 @@ using System.Xml.Linq;
 
 namespace Aosp.Core;
 
-public sealed class ReleaseClient(HttpClient http)
+public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginFormat.VST3)
 {
     private sealed record Snapshot(PluginRelease Release, string FirstTag, EntityTagHeaderValue? ETag, DateTimeOffset Fetched);
     private sealed record Feed(string FirstTag, EntityTagHeaderValue? ETag);
@@ -30,6 +30,7 @@ public sealed class ReleaseClient(HttpClient http)
 
     public async Task<PluginRelease> GetLatestAsync(Repository repo, CancellationToken cancellationToken)
     {
+        format.RequireSupported();
         try
         {
             var snapshot = repo.Host switch
@@ -131,7 +132,7 @@ public sealed class ReleaseClient(HttpClient http)
         return await ReadWebReleaseAsync(repo, feed, ct);
     }
 
-    private static async Task<Snapshot> ReadReleasesAsync(Repository repo, HttpContent content, EntityTagHeaderValue? etag, CancellationToken ct)
+    private async Task<Snapshot> ReadReleasesAsync(Repository repo, HttpContent content, EntityTagHeaderValue? etag, CancellationToken ct)
     {
         var releases = await content.ReadFromJsonAsync<ApiRelease[]>(Json, ct) ?? throw NoReleases();
         var first = releases.FirstOrDefault(r => !r.Draft) ?? throw NoReleases();
@@ -182,7 +183,7 @@ public sealed class ReleaseClient(HttpClient http)
         return Build(repo, feed.FirstTag, tag, stable == null, assets, feed.ETag);
     }
 
-    private static Snapshot Build(Repository repo, string firstTag, string tag, bool prerelease,
+    private Snapshot Build(Repository repo, string firstTag, string tag, bool prerelease,
         IEnumerable<ApiAsset> assets, EntityTagHeaderValue? etag)
     {
         if (string.IsNullOrWhiteSpace(tag)) throw new JsonException();
@@ -190,29 +191,37 @@ public sealed class ReleaseClient(HttpClient http)
         var best = assets.Select(a => (Asset: a, Score: Score(a.Name)))
             .Where(x => x.Score > 0).OrderByDescending(x => x.Score).FirstOrDefault().Asset;
         ReleaseAsset? asset = best == null ? null : new ReleaseAsset(best.Name,
-            best.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(best.Name)}", best.Size, best.Digest);
+            best.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(best.Name)}", best.Size, best.Digest, format);
         string page = repo.Host == "gitlab.com" ? $"{repo.Url}/-/releases/{encodedTag}" : $"{repo.Url}/releases/tag/{encodedTag}";
         string? icon = repo.Host == "github.com" ? $"https://github.com/{repo.Owner}.png?size=96" : null;
         var release = new PluginRelease(tag, page, prerelease, asset, icon);
         return new Snapshot(release, firstTag, etag, DateTimeOffset.UtcNow);
     }
 
-    private static int Score(string file)
+    private int Score(string file)
     {
         if (string.IsNullOrWhiteSpace(file)) return 0;
         string lower = file.ToLowerInvariant();
-        bool direct = lower.EndsWith(".vst3", StringComparison.Ordinal);
+        bool direct = format.AllowsFile() && format.Matches(lower);
         if (!direct && !lower.EndsWith(".zip", StringComparison.Ordinal)) return 0;
         if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return 0;
 
         string stem = Path.GetFileNameWithoutExtension(lower).Replace("x86_64", "x64").Replace("x86-64", "x64");
-        if (!OperatingSystem.IsWindows()) return NativePlugin.Score(stem, direct);
+        bool au = Regex.IsMatch(stem, @"(^|[._ +()-])(au(v?2)?|component|audiounits?)([._ +()-]|$)");
+        bool explicitFormat = direct || format switch
+        {
+            PluginFormat.AU => au,
+            PluginFormat.CLAP => stem.Contains("clap"),
+            PluginFormat.AAX => stem.Contains("aax"),
+            _ => stem.Contains("vst3")
+        };
+        if (!explicitFormat && (au || Regex.IsMatch(stem, "vst3|clap|aax|auv3|vst2|standalone|installer|setup"))) return 0;
+        if (!OperatingSystem.IsWindows()) return NativePlugin.Score(stem, direct, explicitFormat);
         if (Regex.IsMatch(stem, @"macos|darwin|osx|linux|ubuntu|android|arm64|aarch64|win32|32bit|32-bit|x86|i686|(^|[._ -])(mac|arm|debug|pdb|symbols|src|source|sources)([._ -]|$)"))
             return 0;
-        bool vst3 = direct || stem.Contains("vst3");
         bool windows = Regex.IsMatch(stem, @"windows|win64|(^|[._ -])win([._ -]|$)");
-        if (!vst3 && (!windows || Regex.IsMatch(stem, @"clap|vst2|standalone|installer|setup|aax"))) return 0;
-        return (vst3 ? 8 : 0) + (windows ? 4 : 0) + (Regex.IsMatch(stem, @"x64|amd64|win64|64-?bit") ? 2 : 0) + (direct ? 1 : 0);
+        if (!explicitFormat && !windows) return 0;
+        return (explicitFormat ? 8 : 0) + (windows ? 4 : 0) + (Regex.IsMatch(stem, @"x64|amd64|win64|64-?bit") ? 2 : 0) + (direct ? 1 : 0);
     }
 
     private async Task<HttpResponseMessage> GetAsync(string url, CancellationToken ct, EntityTagHeaderValue? etag = null, bool headersOnly = false)

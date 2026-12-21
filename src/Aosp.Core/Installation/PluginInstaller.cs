@@ -32,6 +32,7 @@ public sealed class PluginInstaller(HttpClient http)
     public async Task<string[]> InstallAsync(ReleaseAsset asset, string installDirectory,
         IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        asset.Format.RequireSupported();
         if (!Uri.TryCreate(asset.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidDataException("插件下载链接必须使用 HTTPS。");
         var id = Guid.NewGuid();
@@ -55,8 +56,8 @@ public sealed class PluginInstaller(HttpClient http)
                 throw new InvalidDataException("插件 SHA-256 校验失败，已取消安装。");
 
             progress?.Report(0.9);
-            var result = await Task.Run(() => Install(input, asset.Name, installDirectory,
-                () => Elevate(path, asset.Name, installDirectory, digest, cancellationToken),
+            var result = await Task.Run(() => Install(input, asset.Name, installDirectory, asset.Format,
+                () => Elevate(path, asset.Name, installDirectory, digest, asset.Format, cancellationToken),
                 cancellationToken.ThrowIfCancellationRequested), cancellationToken)
                 .ConfigureAwait(false);
             progress?.Report(1);
@@ -112,14 +113,14 @@ public sealed class PluginInstaller(HttpClient http)
             throw new InvalidDataException("下载文件不完整，请重试。");
     }
 
-    private static string[] Install(Stream input, string name, string directory, Action? elevate, Action checkCancellation)
+    private static string[] Install(Stream input, string name, string directory, PluginFormat format, Action? elevate, Action checkCancellation)
     {
         if (!Path.IsPathFullyQualified(directory))
             throw new InvalidDataException("请选择完整的安装目录。");
         input.Position = 0;
         using var zip = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
             ? new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true) : null;
-        var package = new Vst3Package(name, zip, checkCancellation);
+        var package = new PluginPackage(name, zip, format, checkCancellation);
         checkCancellation();
         try
         {
@@ -143,7 +144,7 @@ public sealed class PluginInstaller(HttpClient http)
 
     private static string CancelEvent(string path) => @"Local\AOSP.Cancel." + Path.GetFileNameWithoutExtension(path);
 
-    private static void Elevate(string download, string name, string directory, string digest, CancellationToken token)
+    private static void Elevate(string download, string name, string directory, string digest, PluginFormat format, CancellationToken token)
     {
         // The elevated process must perform its own rollback. Never terminate it mid-replacement.
         using var signal = new EventWaitHandle(false, EventResetMode.ManualReset, CancelEvent(download));
@@ -152,7 +153,7 @@ public sealed class PluginInstaller(HttpClient http)
         {
             Verb = "runas",
             UseShellExecute = true,
-            ArgumentList = { "--install-elevated", download, name, directory, digest, "--cancellable" }
+            ArgumentList = { "--install-elevated", download, name, directory, digest, "--cancellable", format.ToString() }
         };
         try
         {
@@ -178,8 +179,8 @@ public sealed class PluginInstaller(HttpClient http)
     public static int RunElevated(string[] args)
     {
         if (!OperatingSystem.IsWindows()) return 2;
-        if (args.Length is not (5 or 6) || args[0] != "--install-elevated" ||
-            (args.Length == 6 && args[5] != "--cancellable"))
+        if (args.Length is not (5 or 6 or 7) || args[0] != "--install-elevated" ||
+            (args.Length >= 6 && args[5] != "--cancellable"))
             return 2;
         try
         {
@@ -192,7 +193,7 @@ public sealed class PluginInstaller(HttpClient http)
                 !file.EndsWith(".part", StringComparison.Ordinal) ||
                 !Guid.TryParseExact(file.AsSpan(5, 32), "N", out _) ||
                 File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return 2;
-            using var cancel = args.Length == 6 ? EventWaitHandle.OpenExisting(CancelEvent(path)) : null;
+            using var cancel = args.Length >= 6 ? EventWaitHandle.OpenExisting(CancelEvent(path)) : null;
             void CheckCancellation()
             {
                 if (cancel?.WaitOne(0) == true) throw new OperationCanceledException();
@@ -202,7 +203,10 @@ public sealed class PluginInstaller(HttpClient http)
             if (stream.Length > MaxDownload ||
                 !string.Equals(Convert.ToHexString(SHA256.HashData(stream)), args[4], StringComparison.Ordinal))
                 return 2;
-            Install(stream, args[2], args[3], null, CheckCancellation);
+            var format = PluginFormat.VST3;
+            if (args.Length == 7 && (!Enum.TryParse(args[6], out format) ||
+                !PluginFormats.Supported.Contains(format))) return 2;
+            Install(stream, args[2], args[3], format, null, CheckCancellation);
             return 0;
         }
         catch (OperationCanceledException) { return 5; }

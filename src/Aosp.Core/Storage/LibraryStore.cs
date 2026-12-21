@@ -66,17 +66,46 @@ public sealed class LibraryStore
         Save(SubscriptionsPath, repos.Where(item => !Same(item.Key, repo.Key)).Select(item => item.Url).ToArray());
     }
 
-    public string InstallDirectory
+    private Settings LoadSettings() => File.Exists(settingsPath) ? Read<Settings>(settingsPath) : new(DefaultDirectory);
+
+    public (PluginFormat Format, string Directory) Target
     {
-        get => File.Exists(settingsPath) ? NormalizeDirectory(Read<Settings>(settingsPath).InstallDirectory) : DefaultDirectory;
-        set => Save(settingsPath, new Settings(NormalizeDirectory(value)));
+        get
+        {
+            var settings = LoadSettings();
+            return (settings.Format, settings.PathFor(settings.Format));
+        }
     }
 
-    public void RecordInstall(Repository repo, string version, string directory, string[] pluginNames)
+    public string DirectoryFor(PluginFormat format) => LoadSettings().PathFor(format);
+
+    public void SelectFormat(PluginFormat format, string directory)
+    {
+        format.RequireSupported();
+        var path = NormalizeDirectory(directory);
+        var settings = LoadSettings() with { Format = format };
+        if (format == PluginFormat.VST3) settings = settings with { InstallDirectory = path };
+        else
+        {
+            var folders = settings.Folders ?? new();
+            folders[format] = path;
+            settings = settings with { Folders = folders };
+        }
+        Save(settingsPath, settings);
+    }
+
+    public string InstallDirectory
+    {
+        get => Target.Directory;
+        set => SelectFormat(LoadSettings().Format, value);
+    }
+
+    public void RecordInstall(Repository repo, string version, string directory, string[] pluginNames,
+        PluginFormat format = PluginFormat.VST3)
     {
         directory = NormalizeDirectory(directory);
-        if (pluginNames.Length == 0 || pluginNames.Any(name => !IsPluginName(name)) || string.IsNullOrWhiteSpace(version))
-            throw new InvalidDataException("缺少有效的 VST3 文件名或版本号。");
+        if (pluginNames.Length == 0 || pluginNames.Any(name => !IsPluginName(name) || !format.Matches(name)) || string.IsNullOrWhiteSpace(version))
+            throw new InvalidDataException("缺少有效的插件文件名或版本号。");
 
         var plugins = pluginNames.Select(name =>
         {
@@ -86,17 +115,17 @@ public sealed class LibraryStore
         }).ToArray();
 
         var receipts = ReadReceipts();
-        receipts.RemoveAll(item => item.Matches(repo, directory));
+        receipts.RemoveAll(item => item.Matches(repo, directory, format));
         receipts.Add(new Receipt(repo.Key, directory, version, plugins));
         Save(receiptsPath, receipts);
     }
 
     public string? GetLocalVersion(Repository repo, string directory, string? assetName = null,
-        string? assetDigest = null, string? assetVersion = null)
+        string? assetDigest = null, string? assetVersion = null, PluginFormat format = PluginFormat.VST3)
     {
         directory = NormalizeDirectory(directory);
-        var receipt = ReadReceipts().Find(item => item.Matches(repo, directory));
-        var names = receipt?.Plugins.Select(p => p.Name).ToArray() ?? PluginVersion.Candidates(repo, directory, assetName);
+        var receipt = ReadReceipts().Find(item => item.Matches(repo, directory, format));
+        var names = receipt?.Plugins.Select(p => p.Name).ToArray() ?? PluginVersion.Candidates(repo, directory, assetName, format);
         var found = new List<FileInfo>();
         foreach (var name in names)
         {
@@ -131,7 +160,7 @@ public sealed class LibraryStore
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     internal static bool IsPluginName(string? name) => !string.IsNullOrWhiteSpace(name)
-        && name.EndsWith(".vst3", StringComparison.OrdinalIgnoreCase)
+        && Enum.GetValues<PluginFormat>().Any(f => f.Matches(name))
         && !name.Contains((char)92)
         && name.IndexOfAny(Path.GetInvalidFileNameChars()) == -1;
 
@@ -175,10 +204,21 @@ public sealed class LibraryStore
         }
     }
 
-    private sealed record Settings(string InstallDirectory);
+    // Keep the original VST3 field so existing settings remain valid.
+    private sealed record Settings(string InstallDirectory, PluginFormat Format = PluginFormat.VST3,
+        Dictionary<PluginFormat, string>? Folders = null)
+    {
+        public string PathFor(PluginFormat format)
+        {
+            format.RequireSupported();
+            return NormalizeDirectory(format == PluginFormat.VST3 ? InstallDirectory :
+                Folders?.GetValueOrDefault(format) ?? format.DefaultPath());
+        }
+    }
     private sealed record Receipt(string Repository, string Directory, string Version, PluginStamp[] Plugins)
     {
-        public bool Matches(Repository repo, string directory) => Same(Repository, repo.Key) && string.Equals(Directory, directory, NativePlugin.PathComparison);
+        public bool Matches(Repository repo, string directory, PluginFormat format) =>
+            format.Matches(Plugins[0].Name) && Same(Repository, repo.Key) && string.Equals(Directory, directory, NativePlugin.PathComparison);
     }
 
     private sealed record PluginStamp(string Name, long Length, long LastWriteUtcTicks)

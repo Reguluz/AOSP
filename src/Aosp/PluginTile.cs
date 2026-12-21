@@ -38,7 +38,7 @@ public sealed class PluginTile : INotifyPropertyChanged
     };
     public ImageSource Icon { get; private set; }
     public string? InstallError { get; set; }
-    public string Detail => InstallError ?? Plugin.Error ?? (Release is { Asset: null } ? "未找到兼容的 Windows x64 VST3 发布包。" :
+    public string Detail => InstallError ?? Plugin.Error ?? (Release is { Asset: null } ? $"未找到兼容的 Windows x64 {library.Format} 发布包。" :
         IsSuite ? "J-Sonic 音频效果器与合成器套件" :
         IsIris ? "立体声声场分析与声音隔离工具  ·  免费闭源" : Release?.Asset?.Name ?? Plugin.Repository.Key);
     public string Local => Plugin.LocalVersion ?? "未安装";

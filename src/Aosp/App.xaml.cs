@@ -55,12 +55,12 @@ public partial class App : Application
             executable = File.OpenRead(Environment.ProcessPath!);
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AOSP");
             http.DefaultRequestHeaders.UserAgent.ParseAdd("AOSP/1.1.0");
-            var releases = new ReleaseClient(http);
-            Configure(new LibraryStore(data, AppContext.BaseDirectory), async (repo, token) =>
+            var releases = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
+            Configure(new LibraryStore(data, AppContext.BaseDirectory), async (format, repo, token) =>
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(TimeSpan.FromSeconds(25));
-                return await releases.GetLatestAsync(repo, deadline.Token);
+                return await releases[format].GetLatestAsync(repo, deadline.Token);
             });
             CreateTray();
             wakeListener = ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => Dispatcher.InvokeAsync(ShowLauncher),
@@ -80,7 +80,7 @@ public partial class App : Application
         }
     }
 
-    internal void Configure(LibraryStore store, Func<Repository, CancellationToken, Task<PluginRelease>> lookup)
+    internal void Configure(LibraryStore store, Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup)
     {
         Store = store;
         Library = new PluginLibrary(store, lookup);

@@ -32,7 +32,7 @@ internal static class Program
                 Resources = new ResourceDictionary { Source = new Uri("/AOSP;component/Theme.xaml", UriKind.Relative) }
             };
             var store = new LibraryStore(root.FullName, root.FullName) { InstallDirectory = root.FullName };
-            app.Configure(store, (repo, _) =>
+            app.Configure(store, (_, repo, _) =>
             {
                 bool suite = repo.Name == "Multi-Compressor";
                 var asset = new ReleaseAsset(suite ? "Suite.zip" : "Iriscope.vst3", repo.Url, suite ? 26020698 : 4576256, null);

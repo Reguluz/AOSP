@@ -15,14 +15,14 @@ internal static class PluginVersion
         "Yinyang Compressor.vst3", "Zao Drive.vst3"
     ];
 
-    public static string[] Candidates(Repository repo, string directory, string? assetName)
+    public static string[] Candidates(Repository repo, string directory, string? assetName, PluginFormat format)
     {
-        if (repo.Key.Equals("javelinmaxx/Multi-Compressor", StringComparison.OrdinalIgnoreCase))
+        if (format == PluginFormat.VST3 && repo.Key.Equals("javelinmaxx/Multi-Compressor", StringComparison.OrdinalIgnoreCase))
             return JSonic;
 
-        if (assetName != null && LibraryStore.IsPluginName(assetName) && FindBinary(directory, assetName) != null)
+        if (assetName != null && format.Matches(assetName) && LibraryStore.IsPluginName(assetName) && FindBinary(directory, assetName) != null)
             return [assetName];
-        var name = LibraryStore.IsPluginName(repo.Name) ? repo.Name : repo.Name + ".vst3";
+        var name = format.Matches(repo.Name) ? repo.Name : repo.Name + format.Extension();
         if (!LibraryStore.IsPluginName(name)) return [];
         if (FindBinary(directory, name) != null) return [name];
         var spaced = name.Replace('-', ' ').Replace('_', ' ');
@@ -46,7 +46,11 @@ internal static class PluginVersion
         var file = new FileInfo(path);
         if (file.Exists) return file;
         var bundle = new FileInfo(Path.Combine(directory, NativePlugin.BinaryPath(name)));
-        return bundle.Exists ? bundle : null;
+        if (bundle.Exists) return bundle;
+        // The executable in a macOS bundle may differ from its display name.
+        if (!OperatingSystem.IsMacOS() || !Directory.Exists(bundle.DirectoryName)) return null;
+        var modules = bundle.Directory!.EnumerateFiles().Take(2).ToArray();
+        return modules.Length == 1 ? modules[0] : null;
     }
 
     public static bool MatchesDigest(FileInfo file, string? digest)

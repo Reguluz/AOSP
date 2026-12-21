@@ -36,6 +36,7 @@ public sealed class LibraryWindow : Window
     private readonly StackPanel rows = new() { Spacing = 10 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly ComboBox formats = new() { ItemsSource = PluginFormats.Supported, MinWidth = 104 };
     private readonly TextBox directory = new() { Watermark = "VST3 安装目录" };
     private readonly TextBox source = new() { Watermark = "GitHub、GitLab 或 Codeberg 仓库地址" };
     private readonly CancellationTokenSource lifetime = new();
@@ -44,7 +45,19 @@ public sealed class LibraryWindow : Window
     {
         this.store = store;
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AOSP/1.1");
-        library = new PluginLibrary(store, new ReleaseClient(http).GetLatestAsync);
+        var clients = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
+        library = new PluginLibrary(store, (format, repo, token) => clients[format].GetLatestAsync(repo, token));
+
+        formats.SelectionChanged += (_, _) =>
+        {
+            if (formats.SelectedItem is not PluginFormat format) return;
+            directory.Watermark = $"{format} 安装目录";
+            try { directory.Text = store.DirectoryFor(format); }
+            catch (Exception ex) { directory.Clear(); message.Text = ex.Message; }
+            Render();
+        };
+        DockPanel.SetDock(formats, Dock.Left);
+        formats.Margin = new Thickness(0, 0, 10, 0);
         installer = new PluginInstaller(http);
         Title = "AOSP · 插件管理器";
         Width = 860;
@@ -56,12 +69,12 @@ public sealed class LibraryWindow : Window
             Spacing = 12,
             Children =
             {
-                Line(new TextBlock { Text = "AOSP   /   VST3", FontSize = 26, FontWeight = FontWeight.Bold },
+                Line(new TextBlock { Text = "AOSP   /   插件管理器", FontSize = 26, FontWeight = FontWeight.Bold },
                     ActionButton("检查更新", Refresh)),
-                Line(directory, ActionButton("保存目录", async () =>
+                Line(new DockPanel { Children = { formats, directory } }, ActionButton("保存目录", async () =>
                 {
                     if (library.HasPendingInstalls) throw new InvalidOperationException("请等待安装完成。");
-                    store.InstallDirectory = directory.Text ?? "";
+                    store.SelectFormat((PluginFormat)formats.SelectedItem!, directory.Text ?? "");
                     directory.Text = store.InstallDirectory;
                     await Refresh();
                 })),
@@ -83,7 +96,7 @@ public sealed class LibraryWindow : Window
         library.Changed += Render;
         Opened += async (_, _) =>
         {
-            try { directory.Text = store.InstallDirectory; await Refresh(); }
+            try { formats.SelectedItem = store.Target.Format; await Refresh(); }
             catch (Exception ex) { message.Text = ex.Message; }
         };
         Closing += (_, e) =>
@@ -119,8 +132,11 @@ public sealed class LibraryWindow : Window
 
     private void Render()
     {
-        status.Text = library.ConfigurationError ?? (library.Checking ? "正在检查更新…" :
-            $"{library.Plugins.Count} 个订阅   ·   安装前请关闭音频宿主程序");
+        formats.IsEnabled = !library.HasPendingInstalls;
+        bool pending = !Equals(formats.SelectedItem, library.Format);
+        status.Text = library.ConfigurationError ?? (pending ? "点击「保存目录」切换插件格式。" :
+            library.Checking ? "正在检查更新…" :
+            $"{library.Format}   ·   {library.Plugins.Count} 个订阅   ·   安装前请关闭音频宿主程序");
         rows.Children.Clear();
         foreach (var plugin in library.Plugins)
         {
@@ -136,7 +152,7 @@ public sealed class LibraryWindow : Window
                 if (busy) { library.Cancel(plugin); return; }
                 var files = await library.InstallAsync(installer, plugin, release!, destination, lifetime.Token);
                 message.Text = $"已安装 {string.Join(", ", files)}";
-            }, busy || (release?.Asset != null && plugin.Error == null && library.ConfigurationError == null));
+            }, busy || (!pending && release?.Asset != null && plugin.Error == null && library.ConfigurationError == null));
             var remove = ActionButton("移除订阅", async () =>
             {
                 store.Remove(plugin.Repository);

@@ -255,7 +255,7 @@
         <DockPanel>
             <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="Settings" Foreground="{StaticResource Link}" Content="更改路径"/>
             <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource Symbol}" FontSize="16" Foreground="#B1B6C1"/>
-            <TextBlock DockPanel.Dock="Left" Text="VST3 安装目录" Margin="10,0,16,0" VerticalAlignment="Center"/>
+            <TextBlock DockPanel.Dock="Left" x:Name="FormatLabel" Text="VST3 安装目录" Margin="10,0,16,0" VerticalAlignment="Center"/>
             <TextBlock x:Name="PathText" Style="{StaticResource Caption}" FontSize="13" FontFamily="{StaticResource Mono}"/>
         </DockPanel>
     </Border>
@@ -294,7 +294,9 @@
                     <StackPanel x:Name="SettingsPanel">
                         <DockPanel Margin="0,0,0,9">
                             <Button DockPanel.Dock="Right" Click="ResetDirectory" Style="{StaticResource Plain}" Height="24" Content="恢复默认" Foreground="{StaticResource Link}"/>
-                            <TextBlock VerticalAlignment="Center" Text="VST3 安装目录"/>
+                            <ComboBox x:Name="FormatBox" DockPanel.Dock="Left" Width="100" Margin="0,0,10,0"
+                                      Foreground="Black" AutomationProperties.Name="插件格式" SelectionChanged="ChangeFormat"/>
+                            <TextBlock VerticalAlignment="Center" Text="安装目录"/>
                         </DockPanel>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="浏览…" Click="Browse" Margin="8,0,0,0"/>

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Aosp.Core;
 
-internal sealed class Vst3Package
+internal sealed class PluginPackage
 {
     private const long MaxExpandedSize = 2L * 1024 * 1024 * 1024;
     private static readonly StringComparer FileNames = StringComparer.OrdinalIgnoreCase;
@@ -12,19 +12,21 @@ internal sealed class Vst3Package
     private readonly Action checkCancellation;
     public string[] Names { get; }
 
-    public Vst3Package(string name, ZipArchive? zip, Action checkCancellation)
+    public PluginPackage(string name, ZipArchive? zip, PluginFormat format, Action checkCancellation)
     {
+        format.RequireSupported();
         this.checkCancellation = checkCancellation;
         ValidateSegment(name);
         if (zip is null)
         {
-            if (!IsVst(name)) throw new InvalidDataException("仅支持 VST3 文件和 ZIP 压缩包。");
+            if (!format.AllowsFile() || !format.Matches(name))
+                throw new InvalidDataException($"请选择有效的 {format} 安装包。");
             files.Add(name, null);
             Names = [name];
             return;
         }
 
-        // Locate the outer .vst3 folder, never install its inner DLL as a separate plug-in.
+        // Only inspect outer packages. A module nested in another format is not a separate plugin.
         if (zip.Entries.Count > 20000) throw new InvalidDataException("压缩包文件过多。");
         var groups = new Dictionary<string, List<(string Relative, ZipArchiveEntry Entry)>>(FileNames);
         long remaining = MaxExpandedSize;
@@ -39,8 +41,8 @@ internal sealed class Vst3Package
             var parts = path.Split('\\').Where(p => p != ".").ToArray();
             if (parts.Contains("__MACOSX") || parts.LastOrDefault()?.StartsWith("._") == true) continue;
             foreach (var part in parts) ValidateSegment(part);
-            var first = Array.FindIndex(parts, IsVst);
-            if (first < 0) continue;
+            var first = Array.FindIndex(parts, LibraryStore.IsPluginName);
+            if (first < 0 || !format.Matches(parts[first])) continue;
             if (entry.Length > remaining) throw new InvalidDataException("插件解压后超过 2 GB。");
             remaining -= entry.Length;
             string origin = Path.Combine(parts[..(first + 1)]);
@@ -52,18 +54,17 @@ internal sealed class Vst3Package
         foreach (var (origin, entries) in groups)
         {
             var root = Path.GetFileName(origin);
-            if (!entries.Any(e => FileNames.Equals(e.Relative, root) ||
-                                  FileNames.Equals(e.Relative, NativePlugin.BinaryPath(root)))) continue;
+            bool standalone = format.AllowsFile() && entries.Any(e => FileNames.Equals(e.Relative, root));
+            bool bundle = (format != PluginFormat.CLAP || OperatingSystem.IsMacOS()) &&
+                entries.Any(e => NativePlugin.IsModule(root, e.Relative));
+            if (!standalone && !bundle) continue;
             if (!names.Add(root)) throw new InvalidDataException($"安装包中存在多个同名插件 {root}。");
             foreach (var (relative, entry) in entries)
                 if (!files.TryAdd(relative, entry)) throw new InvalidDataException("压缩包中包含重复文件。");
         }
-        if (names.Count == 0) throw new InvalidDataException("压缩包中没有适用于当前平台的 VST3 插件。");
+        if (names.Count == 0) throw new InvalidDataException($"压缩包中没有适用于当前平台的 {format} 插件。");
         Names = names.ToArray();
     }
-
-    private static bool IsVst(string name) =>
-        name.Length > 5 && name.EndsWith(".vst3", StringComparison.OrdinalIgnoreCase);
 
     private static void ValidateSegment(string segment)
     {
@@ -98,8 +99,9 @@ internal sealed class Vst3Package
         foreach (var name in Names)
         {
             checkCancellation();
-            var binary = File.Exists(Path.Combine(staging, name)) ? name : NativePlugin.BinaryPath(name);
-            using var stream = File.OpenRead(Path.Combine(staging, binary));
+            var binary = PluginVersion.FindBinary(staging, name)
+                ?? throw new InvalidDataException($"找不到唯一的插件模块 {name}。");
+            using var stream = binary.OpenRead();
             if (!OperatingSystem.IsWindows())
             {
                 NativePlugin.Validate(stream);

@@ -21,6 +21,7 @@ public static class ReleaseTests
         }
 
         await SelectAssetAsync();
+        await FormatsAsync();
         await PollAsync();
         await WebFallbackAsync(stable: true);
         await WebFallbackAsync(stable: false);
@@ -54,6 +55,26 @@ public static class ReleaseTests
         Check(first is { Version: "v1", Asset.Name: "Plugin.vst3", Url: "https://gitlab.com/group/team/plugin/-/releases/v1" }, "GitLab asset");
         var second = await client.GetLatestAsync(codeberg, default);
         Check(second.Asset?.Url == "https://codeberg.org/user/plugin/releases/download/v3/portable-vst3.zip", "Codeberg asset");
+    }
+
+    private static async Task FormatsAsync()
+    {
+        foreach (var format in PluginFormats.Supported)
+        {
+            using var http = Client(_ => Response("""
+                [{"tag_name":"v1","assets":[{"name":"Echo-AUv3.zip"},{"name":"Echo-VST3.zip"},
+                  {"name":"Echo-CLAP.zip"},{"name":"Echo-AAX.zip"},{"name":"Echo-AU.zip"}]}]
+                """));
+            var release = await new ReleaseClient(http, format).GetLatestAsync(Repo, default);
+            Check(release.Asset?.Name == $"Echo-{format}.zip" && release.Asset.Format == format,
+                $"Expected {format} asset");
+        }
+        using var other = Client(_ => Response("""
+            [{"tag_name":"v1","assets":[{"name":"Linux-VST3.zip"},{"name":"macOS-AU.zip"},
+              {"name":"Windows-AAX.zip"},{"name":"Echo.vst3"}]}]
+            """));
+        var missing = await new ReleaseClient(other, PluginFormat.CLAP).GetLatestAsync(Repo, default);
+        Check(missing.Asset == null, "Do not offer another format");
     }
 
     private static async Task SelectAssetAsync()

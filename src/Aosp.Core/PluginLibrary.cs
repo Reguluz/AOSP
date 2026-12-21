@@ -18,9 +18,14 @@ public sealed class PluginStatus(Repository repository)
 }
 
 // Called on the application's dispatcher. Only downloads and file inspection run on workers.
-public sealed class PluginLibrary(LibraryStore store, Func<Repository, CancellationToken, Task<PluginRelease>> lookup)
+public sealed class PluginLibrary(LibraryStore store,
+    Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup)
 {
+    public PluginLibrary(LibraryStore store, Func<Repository, CancellationToken, Task<PluginRelease>> lookup)
+        : this(store, (_, repo, token) => lookup(repo, token)) { }
+
     public IReadOnlyList<PluginStatus> Plugins { get; private set; } = [];
+    public PluginFormat Format { get; private set; }
     public string Directory { get; private set; } = "";
     public bool Checking { get; private set; }
     public DateTime? LastCheck { get; private set; }
@@ -70,16 +75,17 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                 try
                 {
                     var repos = store.LoadSubscriptions();
-                    var directory = store.InstallDirectory;
+                    var (format, directory) = store.Target;
                     var previous = Plugins.ToDictionary(p => p.Repository.Key, StringComparer.OrdinalIgnoreCase);
                     Plugins = repos.Select(repo => previous.GetValueOrDefault(repo.Key) ?? new PluginStatus(repo)).ToList();
-                    if (!string.Equals(Directory, directory, NativePlugin.PathComparison))
+                    if (format != Format || !string.Equals(Directory, directory, NativePlugin.PathComparison))
                         foreach (var plugin in Plugins)
                         {
                             plugin.LocalVersion = null;
                             plugin.Release = null;
                             plugin.Error = null;
                         }
+                    Format = format;
                     Directory = directory;
                     ConfigurationError = null;
                 }
@@ -95,7 +101,7 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                     if (checkAgain || token.IsCancellationRequested) break;
                     try
                     {
-                        plugin.Release = await lookup(plugin.Repository, current.Token);
+                        plugin.Release = await lookup(Format, plugin.Repository, current.Token);
                         plugin.Error = null;
                     }
                     catch (OperationCanceledException) when (current.IsCancellationRequested) { break; }
@@ -112,7 +118,7 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                             var release = plugin.Release;
                             var revision = installRevision;
                             var version = await Task.Run(() => store.GetLocalVersion(plugin.Repository, Directory,
-                                release?.Asset?.Name, release?.Asset?.Digest, release?.Version));
+                                release?.Asset?.Name, release?.Asset?.Digest, release?.Version, Format));
                             if (plugin != Installing && revision == installRevision) plugin.LocalVersion = version;
                         }
                         catch (Exception ex) { plugin.Error = ex.Message; }
@@ -162,7 +168,7 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
             latest = latest with { Asset = current with { Size = approved.Size } };
         if (!Plugins.Contains(plugin) || plugin.Error != null || latest != release ||
             directory != Directory || release.Asset == null || ConfigurationError != null || checkAgain ||
-            store.InstallDirectory != directory || !store.LoadSubscriptions().Any(r =>
+            release.Asset.Format != Format || store.Target != (Format, directory) || !store.LoadSubscriptions().Any(r =>
                 string.Equals(r.Key, plugin.Repository.Key, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("订阅、版本或安装位置已变化，请重新检查后再试。");
     }
@@ -218,8 +224,8 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
 
             // A commit that has already completed must be recorded even if Cancel was clicked concurrently.
             installRevision++;
-            if (Directory == directory) plugin.LocalVersion = release.Version;
-            try { store.RecordInstall(plugin.Repository, release.Version, directory, names); }
+            if (Directory == directory && Format == release.Asset!.Format) plugin.LocalVersion = release.Version;
+            try { store.RecordInstall(plugin.Repository, release.Version, directory, names, release.Asset!.Format); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 throw new IOException($"插件已安装，但无法保存版本记录。{ex.Message}", ex);

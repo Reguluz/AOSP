@@ -37,8 +37,79 @@ public static class InstallationTests
         throw new Exception($"Expected {typeof(T).Name}.");
     }
 
+    private static async Task FormatsAsync()
+    {
+        var root = Directory.CreateTempSubdirectory("AOSP-formats-");
+        try
+        {
+            var data = root.FullName;
+            var shared = Path.Combine(data, "plugins");
+            var store = new LibraryStore(data, data);
+            var repo = Repository.Parse("test/Echo");
+            File.WriteAllText(store.SubscriptionsPath, """["test/Echo"]""");
+            File.WriteAllText(Path.Combine(data, "settings.json"),
+                System.Text.Json.JsonSerializer.Serialize(new { installDirectory = shared }));
+            Check(store.Target == (PluginFormat.VST3, shared), "Legacy settings");
+            Check(PluginFormats.Supported.Contains(PluginFormat.AU) == OperatingSystem.IsMacOS(), "AU availability");
+            Check(PluginFormats.Supported.Contains(PluginFormat.AAX) ==
+                (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()), "AAX availability");
+            foreach (var unavailable in Enum.GetValues<PluginFormat>().Except(PluginFormats.Supported))
+                await Reject<PlatformNotSupportedException>(() =>
+                {
+                    store.SelectFormat(unavailable, shared);
+                    return Task.CompletedTask;
+                });
+
+            var module = Fixtures.Binary();
+            var clap = OperatingSystem.IsMacOS() ? "Echo.clap/Contents/MacOS/Echo" : "Echo.clap";
+            var aax = OperatingSystem.IsWindows() ? "Echo.aaxplugin/Contents/x64/Echo.aaxplugin"
+                : "Echo.aaxplugin/Contents/MacOS/Echo";
+            var archive = Zip((Fixtures.Bundle("Echo.vst3"), module), (clap, module), (aax, module),
+                ("Echo.component/Contents/MacOS/EchoAU", module),
+                ("Echo.component/Contents/Info.plist", "<plist/>"u8.ToArray()));
+            using var http = new HttpClient(new Response(archive));
+            var installer = new PluginInstaller(http);
+            var library = new PluginLibrary(store, (format, source, _) =>
+                Task.FromResult(new PluginRelease($"v-{format}", source.Url, false,
+                    new ReleaseAsset("Echo.zip", source.Url, archive.Length, null, format), null)));
+            int installed = 0;
+            foreach (var format in PluginFormats.Supported)
+            {
+                store.SelectFormat(format, shared);
+                Check(new LibraryStore(data, data).Target == (format, shared), "Persisted target");
+                await library.CheckAsync(default, true);
+                var plugin = library.Plugins.Single();
+                Check(plugin.LocalVersion == null, "Independent format detection");
+                var names = await library.InstallAsync(installer, plugin, plugin.Release!, shared, default);
+                Check(names.SequenceEqual(["Echo" + format.Extension()]), $"Extract only {format}");
+                Check(Directory.GetFileSystemEntries(shared).Length == ++installed, "One package per format");
+                if (format == PluginFormat.AU)
+                    Check(File.Exists(Path.Combine(shared, "Echo.component/Contents/Info.plist")), "AU metadata");
+            }
+            foreach (var format in PluginFormats.Supported)
+                Check(store.GetLocalVersion(repo, shared, format: format) == $"v-{format}", $"Receipt for {format}");
+
+            var stale = library.Plugins.Single();
+            store.SelectFormat(PluginFormat.VST3, shared);
+            await Reject<InvalidOperationException>(() =>
+                library.InstallAsync(installer, stale, stale.Release!, shared, default));
+            using var wrong = new HttpClient(new Response(Zip((Fixtures.Bundle("Echo.vst3"), module))));
+            await Reject<InvalidDataException>(() => new PluginInstaller(wrong).InstallAsync(
+                new("Wrong.zip", repo.Url, 0, null, PluginFormat.CLAP), shared, null, default));
+            if (!OperatingSystem.IsMacOS())
+            {
+                using var raw = new HttpClient(new Response(module));
+                await new PluginInstaller(raw).InstallAsync(
+                    new("Direct.clap", repo.Url, module.Length, null, PluginFormat.CLAP), shared, null, default);
+                Check(File.Exists(Path.Combine(shared, "Direct.clap")), "Standalone CLAP");
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
     public static async Task RunAsync()
     {
+        await FormatsAsync();
         // Use a local native fixture. Neither the fixture nor a downloaded plug-in is ever loaded.
         var pe = Fixtures.Binary();
         var digest = Convert.ToHexString(SHA256.HashData(pe));
@@ -88,7 +159,7 @@ public static class InstallationTests
 
             if (OperatingSystem.IsWindows())
             {
-            // Exercise the helper's argument parsing, digest recheck and install without requesting UAC.
+                // Exercise the helper's argument parsing, digest recheck and install without requesting UAC.
                 var id = Guid.NewGuid().ToString("N");
                 var file = Path.Combine(PluginInstaller.DownloadsDirectory, $"AOSP-{id}.part");
                 File.WriteAllBytes(file, pe);

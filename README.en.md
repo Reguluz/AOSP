@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-AOSP tracks releases from GitHub, GitLab and Codeberg and installs or updates **VST3** plugins. The interface is in Chinese. The instructions below include the labels you’ll see in the app.
+AOSP tracks releases from GitHub, GitLab and Codeberg and installs or updates **VST3 and CLAP** on Windows, Linux and macOS, **AAX** on Windows and macOS, and **AUv2** on macOS. The interface is in Chinese. The instructions below include the labels you’ll see in the app.
 
 ## Linux and macOS
 
@@ -12,7 +12,7 @@ On the `universal` branch, install the [.NET 10 SDK](https://dotnet.microsoft.co
 dotnet run --project src/Aosp.Desktop
 ```
 
-1. Check the installation folder at the top. If you change it, click **保存目录** (Save folder).
+1. Choose a format at the top, enter an absolute folder path and click **保存目录** (Save folder) to activate it.
 2. Paste a repository URL and click **添加订阅** (Add subscription), then **检查更新** (Check for updates).
 3. Verify the source and package name. Close your audio host before choosing **安装** (Install) or **更新** (Update). AOSP processes queued jobs one at a time. You can cancel individual jobs.
 4. Reopen your host and rescan plugins. Use **移除订阅** (Remove subscription) to stop tracking a repository.
@@ -25,7 +25,7 @@ dotnet run --project src/Aosp.Desktop
 
 AOSP stores subscriptions, settings and installation receipts in the `AOSP` subfolder of .NET’s `LocalApplicationData` directory. Closing the window exits the app once all jobs finish. The system tray and launch-at-login options are exclusive to the Windows WPF app.
 
-Choose a standalone VST3 file or ZIP matching the OS and the architecture of the running app. DMG, PKG and ZIP archives containing symbolic links are unsupported. Some projects publish only Windows builds or omit the platform from filenames. AOSP checks binary headers. This cannot establish signature validity or guarantee compatibility with your host.
+Choose a package matching the OS and the architecture of the running app. DMG, PKG and ZIP archives containing symbolic links are unsupported. Some projects publish only Windows builds or omit the platform from filenames. AOSP checks binary headers. This cannot establish signature validity or guarantee compatibility with your host.
 
 ### Test and publish
 
@@ -39,15 +39,19 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 
 ## Windows x64
 
-1. Download the Windows x64 ZIP from [upstream releases](https://github.com/Reguluz/AOSP/releases/latest), extract it to a writable folder and run `AOSP.exe`.
-2. Open **设置** (Settings) in the upper right. The default VST3 folder is `C:\Program Files\Common Files\VST3`.
+1. Install the .NET 10 SDK and run `dotnet run --project src/Aosp` from the root of this branch. The [upstream releases](https://github.com/Reguluz/AOSP/releases/latest) may only support VST3.
+2. Open **设置** (Settings), select a format, browse for its folder and click **保存设置** (Save settings). The default VST3 folder is `C:\Program Files\Common Files\VST3`.
 3. Close any host using the plugins. Choose **安装** (Install) or **更新** (Update). Jobs run in sequence and can be cancelled individually. Rescan plugins in your host when finished.
 4. Click **添加订阅** (Add subscription) and paste a repository URL. Use the trash icon to remove a subscription. You can also edit `subscriptions.json` beside the executable and press **F5** to reload.
 5. Closing the window leaves AOSP in the system tray. Right-click its icon and choose **退出 AOSP** (Quit AOSP) to exit.
 
-## Other plugin folders
+## Format selection and installation folders
 
-**AOSP installs VST3 only.** These folders help you locate plugins installed by other tools. Changing the VST3 destination does not convert plugins or enable another format. Use the publisher’s installer for these formats.
+AOSP checks and installs **one format at a time**. Each format remembers its own folder. Switching formats leaves existing files in place. To install two formats from the same release, install one, save the other format and install again. Wait for queued jobs to finish before switching.
+
+For a mixed ZIP, AOSP extracts only the selected format. Windows and Linux also accept standalone `.clap` files. Use ZIP bundles for AAX, AUv2 and macOS CLAP. Standalone VST3 files remain supported. AOSP does not convert formats.
+
+CLAP and AU default to the current user’s folder. AAX defaults to the system-wide Pro Tools folder. These are standard locations. Your host must scan the chosen folder.
 
 | Format | Platform | Current user | System-wide |
 | --- | --- | --- | --- |
@@ -57,6 +61,8 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 | CLAP | macOS | `~/Library/Audio/Plug-Ins/CLAP` | `/Library/Audio/Plug-Ins/CLAP` |
 | CLAP | Linux | `~/.clap` | `/usr/lib/clap` |
 | AUv2 (`.component`) | macOS | `~/Library/Audio/Plug-Ins/Components` | `/Library/Audio/Plug-Ins/Components` |
+
+AAX requires a valid vendor signature for normal Pro Tools use. Windows may request administrator approval. On macOS the system folder must already be writable. If it is protected, use the vendor installer. AOSP does not sign plugins or change host search paths.
 
 CLAP hosts also search directories listed in `CLAP_PATH`. Separate entries with `;` on Windows and `:` on Linux or macOS. AUv3 extensions ship inside a containing app. Install that app instead of copying files into the AUv2 folder.
 

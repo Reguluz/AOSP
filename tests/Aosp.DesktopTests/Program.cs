@@ -21,6 +21,15 @@ try
     controls.OfType<Button>().Single(b => Equals(b.Content, "保存目录"))
         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     if (store.InstallDirectory != root.FullName) throw new Exception("Save directory");
+    var selector = controls.OfType<ComboBox>().Single();
+    selector.SelectedItem = PluginFormat.CLAP;
+    if (path.Text != PluginFormat.CLAP.DefaultPath()) throw new Exception("CLAP default");
+    path.Text = Path.Combine(root.FullName, "clap");
+    controls.OfType<Button>().Single(b => Equals(b.Content, "保存目录"))
+        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    if (store.Target != (PluginFormat.CLAP, path.Text)) throw new Exception("Saved CLAP target");
+    selector.SelectedItem = PluginFormat.VST3;
+    if (path.Text != root.FullName) throw new Exception("Previous VST3 directory");
     window.Close();
     Console.WriteLine("PASS DesktopTests");
 }

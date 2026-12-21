@@ -2,6 +2,8 @@
 
 **简体中文** · [English](README.en.md)
 
+AOSP 支持在 Windows、Linux 和 macOS 上安装 VST3 和 CLAP，在 Windows 和 macOS 上安装 AAX，并在 macOS 上安装 AUv2。
+
 ## Linux 和 macOS 桌面版（universal 分支）
 
 安装 .NET 10 SDK，然后在项目根目录运行以下命令。Linux 需要 X11 或 XWayland、字体和常用桌面依赖。
@@ -10,7 +12,7 @@
 dotnet run --project src/Aosp.Desktop
 ```
 
-在顶部设置安装目录，添加 GitHub、GitLab 或 Codeberg 仓库，然后点击「检查更新」。安装前请关闭音频宿主，核对仓库和安装包来源。安装后请重新扫描插件。关闭窗口将退出程序，Windows 托盘和开机启动功能仅在原 WPF 版中提供。
+在顶部选择插件格式并输入完整的安装路径，点击「保存目录」切换格式。添加 GitHub、GitLab 或 Codeberg 仓库，然后点击「检查更新」。安装前请关闭音频宿主，核对仓库和安装包来源。安装后请重新扫描插件。关闭窗口将退出程序，Windows 托盘和开机启动功能仅在原 WPF 版中提供。
 
 | 系统 | 默认 VST3 目录 | ZIP 内的模块示例 |
 | --- | --- | --- |
@@ -18,7 +20,7 @@ dotnet run --project src/Aosp.Desktop
 | Linux ARM64 | `~/.vst3` | `Echo.vst3/Contents/aarch64-linux/Echo.so` |
 | macOS Intel / Apple silicon | `~/Library/Audio/Plug-Ins/VST3` | `Echo.vst3/Contents/MacOS/Echo` |
 
-订阅、设置和安装记录保存在 .NET 的 LocalApplicationData 目录下的 AOSP 子目录。只支持当前系统和进程架构的原生插件。支持 ZIP 和独立 VST3 文件，不支持 DMG、PKG 或带符号链接的压缩包。未标明平台的文件可能无法安装。默认订阅不一定发布对应平台的插件。程序检查二进制文件头，不能保证宿主兼容性或签名有效性。
+订阅、设置和安装记录保存在 .NET 的 LocalApplicationData 目录下的 AOSP 子目录。只支持当前系统和进程架构的原生插件。支持 ZIP 和部分独立插件文件，不支持 DMG、PKG 或带符号链接的压缩包。未标明平台的文件可能无法安装。默认订阅不一定发布对应平台的插件。程序检查二进制文件头，不能保证宿主兼容性或签名有效性。
 
 运行测试和发布当前平台版本（发布目标需安装 .NET 10 运行时）：
 
@@ -30,15 +32,19 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 
 ## Windows 操作说明
 
-1. 从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载 Windows x64 版 ZIP，解压到可写目录，运行 `AOSP.exe`。
-2. 在右上角的**设置**中选择 VST3 安装目录，默认是 `C:\Program Files\Common Files\VST3`。
+1. 安装 .NET 10 SDK，在本分支项目根目录运行 `dotnet run --project src/Aosp`。[上游发布版](https://github.com/Reguluz/AOSP/releases/latest) 可能仅支持 VST3。
+2. 在右上角的**设置**中选择插件格式和安装目录，点击**保存设置**。VST3 默认目录是 `C:\Program Files\Common Files\VST3`。
 3. 关闭正在使用插件的宿主软件，点击**安装**或**更新**。多个任务会依次执行，可单独取消。完成后，在宿主软件中重新扫描插件。
 4. 点击**添加订阅**并粘贴仓库地址，或点击垃圾桶图标移除订阅。也可以编辑与程序同目录的 `subscriptions.json`，保存后按 **F5** 刷新。
 5. 关闭窗口后，AOSP 会留在系统托盘。右键点击托盘图标，选择**退出 AOSP** 即可彻底退出。
 
-## 其他插件格式的常用目录
+## 插件格式与安装目录
 
-**AOSP 目前仅安装 VST3。** 下表用于查找通过其他工具安装的插件。修改 VST3 目录不会转换插件格式。请使用发布者提供的安装程序安装以下格式。
+AOSP 每次检查和安装一种格式，各格式分别保存路径。切换格式不会移动原有文件。如需安装同一版本的多种格式，请等待当前安装队列完成后切换格式、保存并再次安装。
+
+对于包含多种格式的 ZIP，程序只提取选中的格式。Windows 和 Linux 还支持独立的 `.clap` 文件。AAX、AUv2 和 macOS CLAP 请使用包含完整插件包的 ZIP。仍支持独立 VST3 文件。程序不会转换插件格式。
+
+CLAP 和 AU 默认使用当前用户目录，AAX 默认使用系统级 Pro Tools 目录。请确认宿主会扫描所选路径。
 
 | 格式 | 系统 | 当前用户 | 所有用户 |
 | --- | --- | --- | --- |
@@ -48,6 +54,8 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 | CLAP | macOS | `~/Library/Audio/Plug-Ins/CLAP` | `/Library/Audio/Plug-Ins/CLAP` |
 | CLAP | Linux | `~/.clap` | `/usr/lib/clap` |
 | AUv2 (`.component`) | macOS | `~/Library/Audio/Plug-Ins/Components` | `/Library/Audio/Plug-Ins/Components` |
+
+Pro Tools 通常需要带有效厂商签名的 AAX 插件。Windows 可能请求管理员授权。macOS 需要目标目录已有写入权限，如受保护请使用厂商安装程序。AOSP 不会为插件签名或修改宿主搜索路径。
 
 CLAP 宿主还会搜索 `CLAP_PATH` 中列出的目录。Windows 使用分号分隔路径，Linux 和 macOS 使用冒号。AUv3 扩展随所属应用一起安装，无需复制到 AUv2 目录。
 
