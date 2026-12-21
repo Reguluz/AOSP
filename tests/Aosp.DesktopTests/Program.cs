@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aosp.Core;
 using Aosp.Desktop;
 using Avalonia;
@@ -12,16 +13,35 @@ AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOp
 var root = Directory.CreateTempSubdirectory("aosp-ui-");
 try
 {
+    var original = CultureInfo.CurrentUICulture;
+    foreach (var (locale, expected) in new[] { ("zh-CN", "zh-CN"), ("zh-SG", "zh-CN"),
+        ("zh-Hans", "zh-CN"), ("zh-TW", "en"), ("zh-Hant", "en"), ("en-GB", "en"), ("fr-FR", "en"), ("", "en") })
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(locale);
+        var folder = root.CreateSubdirectory("locale-" + locale).FullName;
+        var fresh = new LibraryStore(folder, folder);
+        fresh.InitializeLanguage();
+        if (Labels.Language != expected) throw new Exception($"Unexpected language for {locale}");
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(expected == "en" ? "zh-CN" : "fr-FR");
+        new LibraryStore(folder, folder).InitializeLanguage();
+        if (Labels.Language != expected) throw new Exception("Detection repeated after launch");
+    }
+    CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
     var store = new LibraryStore(root.FullName, root.FullName);
     File.WriteAllText(store.SubscriptionsPath, "[]");
     var window = new LibraryWindow(store);
     window.Show();
+    CultureInfo.CurrentUICulture = original;
     T[] Controls<T>() => window.GetVisualDescendants().OfType<T>().ToArray();
     void Click(string label)
     {
         Controls<Button>().Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
     }
+    Click("AOSP");
+    if (!Controls<TextBlock>().Any(t => t.Text?.Contains("每个项目均保留原有许可证") == true))
+        throw new Exception("Chinese project agreement");
+    Click("知道了");
     TextBox PathBox(string format) => Controls<TextBox>().Single(t => t.Watermark == $"{format} 安装目录");
     Click("偏好设置");
     var vst = PathBox("VST3");
@@ -44,6 +64,12 @@ try
     Click("偏好设置");
     Controls<ComboBox>().Single().SelectedIndex = 1;
     Click("保存设置");
+    Click("AOSP");
+    var agreement = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));
+    if (!agreement.Contains("Each project keeps its original license.") || agreement.Contains("**")
+        || agreement.Contains("简体中文") || !Controls<TextBlock>().Any(t => t.Text == Labels.Introduction))
+        throw new Exception("English introduction or agreement");
+    Click("OK");
     if (window.Title != "AOSP · Plugin Manager" || store.Language != "en" || store.Targets().Length != 3)
         throw new Exception("Switch language immediately without changing paths");
     window.Close();

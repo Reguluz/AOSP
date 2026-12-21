@@ -4,9 +4,11 @@
 
 AOSP tracks releases from GitHub, GitLab and Codeberg and installs or updates **VST3 and CLAP** on Windows, Linux and macOS, **AAX** on Windows and macOS, and **AUv2** on macOS.
 
+Click **AOSP** at the top left to read the project introduction and agreement offline.
+
 ## Change the language
 
-AOSP starts in Simplified Chinese by default. Open **偏好设置** (Preferences) on macOS or Linux, or the **设置** (Settings) gear on Windows. Choose **English** under **语言 / Language** and click **保存设置** (Save settings). The interface changes immediately and remembers your choice. Select **简体中文** to switch back.
+On first launch AOSP remembers your system’s display language. It supports Simplified Chinese and English, and uses English for other languages. Open **偏好设置** (Preferences) on macOS or Linux, or the **设置** (Settings) gear on Windows. Choose **English** under **语言 / Language** and click **保存设置** (Save settings). The interface changes immediately and remembers your choice. Select **简体中文** to switch back.
 
 ## Linux and macOS
 

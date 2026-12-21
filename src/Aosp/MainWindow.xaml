@@ -189,12 +189,16 @@
     <Border BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1">
         <DockPanel>
             <Border DockPanel.Dock="Left" BorderThickness="0,0,1,0" BorderBrush="{StaticResource Stroke}" Padding="21,0,22,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="AboutButton" Click="ShowAbout" Style="{StaticResource Plain}" Padding="0"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="{DynamicResource Labels.About}"
+                        AutomationProperties.Name="{DynamicResource Labels.About}">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="Assets/Aosp.ico" Width="27" Height="27" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock Text="AOSP" FontFamily="Segoe UI Black" FontSize="21" Foreground="#F8F9FF" Margin="10,-1,0,0">
                         <TextBlock.LayoutTransform><ScaleTransform ScaleX="1.15"/></TextBlock.LayoutTransform>
                     </TextBlock>
-                </StackPanel>
+                  </StackPanel>
+                </Button>
             </Border>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button Style="{StaticResource CaptionButton}" FontSize="17" Width="50" Content="&#xE713;" Click="Settings" ToolTip="{DynamicResource Labels.Settings}" AutomationProperties.Name="{DynamicResource Labels.Settings}"/>
@@ -284,7 +288,7 @@
                         <Button Style="{StaticResource CaptionButton}" Height="34" Width="34" HorizontalAlignment="Right" Click="Dismiss" Content="&#xE8BB;" ToolTip="{DynamicResource Labels.Cancel}"/>
                     </Grid>
                 </Border>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="DialogScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="22,18,22,18">
                     <StackPanel x:Name="AddPanel">
                         <TextBlock Text="{DynamicResource Labels.Repository}" Margin="0,0,0,9"/>

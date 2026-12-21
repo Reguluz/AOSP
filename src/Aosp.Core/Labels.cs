@@ -6,7 +6,27 @@ public static class Labels
     public const string Chinese = "zh-CN";
     public const string English = "en";
     public static string Language { get; private set; } = Chinese;
-    public static void Use(string language) => Language = language == English ? English : Chinese;
+    public static void Use(string language) => Language = language == Chinese ? Chinese : English;
+
+    public static string SystemLanguage()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        // Respect an explicit script before considering regional defaults.
+        for (; culture.Name.Length > 0; culture = culture.Parent)
+        {
+            switch (culture.Name.ToLowerInvariant())
+            {
+                case "zh-hans": case "zh-cn": case "zh-sg": case "zh": return Chinese;
+                case "zh-hant": case "zh-tw": case "zh-hk": case "zh-mo": return English;
+            }
+        }
+        return English;
+    }
+
+    public static string About => En ? "About AOSP" : "关于 AOSP";
+    public static string Introduction => En
+        ? "Alliance of Open-source Sound Plugins helps you follow independent audio projects and install updates in the formats and folders your audio host uses."
+        : "AOSP（Alliance of Open-source Sound Plugins）帮助你关注独立音频插件项目，并按宿主所需的格式和目录安装及更新插件。";
     public static IReadOnlyList<string> Languages { get; } = ["简体中文", "English"];
     private static bool En => Language == English;
 

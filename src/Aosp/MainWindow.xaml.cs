@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private void ApplyLanguage()
     {
         Language = System.Windows.Markup.XmlLanguage.GetLanguage(Labels.Language);
+        Resources["Labels.About"] = Labels.About;
         Resources["Labels.Remove"] = Labels.Remove;
         Resources["Labels.Cancel"] = Labels.Cancel;
         Resources["Labels.CancelHint"] = Labels.CancelHint;
@@ -336,6 +337,13 @@ public partial class MainWindow : Window
             }, panel: SettingsPanel);
         }
         catch (Exception ex) { Info(Labels.SettingsFailed, ex.Message); }
+    }
+
+    private void ShowAbout(object sender, RoutedEventArgs e)
+    {
+        if (Overlay.IsVisible) return;
+        Info(Labels.About, Labels.Introduction + "\n\n" + ProjectAgreement.Text);
+        DialogScroll.ScrollToTop();
     }
 
     private void Info(string title, string text) => ShowPanel(title, Labels.Ok, null, text);

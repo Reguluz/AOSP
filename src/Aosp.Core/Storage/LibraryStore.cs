@@ -77,14 +77,26 @@ public sealed class LibraryStore
 
     private Settings LoadSettings() => File.Exists(settingsPath) ? Read<Settings>(settingsPath) : new(DefaultDirectory);
 
-    // A corrupt settings file should still allow the main window to show its configuration error.
-    public string Language
+    public string Language => LoadSettings().Language switch
     {
-        get
+        null => Labels.SystemLanguage(),
+        Labels.Chinese => Labels.Chinese,
+        _ => Labels.English
+    };
+
+    public void InitializeLanguage()
+    {
+        try
         {
-            try { return LoadSettings().Language == Labels.English ? Labels.English : Labels.Chinese; }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-            { return Labels.Chinese; }
+            var settings = LoadSettings();
+            Labels.Use(settings.Language ?? Labels.SystemLanguage());
+            if (settings.Language == null)
+                Save(settingsPath, settings with { Language = Labels.Language });
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            // Keep malformed or inaccessible settings intact and let the library show its error.
+            Labels.Use(Labels.SystemLanguage());
         }
     }
 
@@ -258,7 +270,7 @@ public sealed class LibraryStore
     // Keep the original VST3 field so existing settings remain valid.
     private sealed record Settings(string InstallDirectory, PluginFormat Format = PluginFormat.VST3,
         Dictionary<PluginFormat, string>? Folders = null, PluginFormat[]? Enabled = null,
-        Dictionary<PluginFormat, string[]>? Paths = null, string Language = Labels.Chinese)
+        Dictionary<PluginFormat, string[]>? Paths = null, string? Language = null)
     {
         public string PathFor(PluginFormat format)
         {

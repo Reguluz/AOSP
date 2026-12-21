@@ -83,7 +83,7 @@ public partial class App : Application
     internal void Configure(LibraryStore store, Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup)
     {
         Store = store;
-        Labels.Use(store.Language);
+        store.InitializeLanguage();
         Library = new PluginLibrary(store, lookup);
     }
 

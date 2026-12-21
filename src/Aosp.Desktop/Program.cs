@@ -42,6 +42,7 @@ public sealed class LibraryWindow : Window
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBox source = new();
+    private readonly Button aboutButton;
     private readonly Button preferencesButton;
     private readonly Button checkButton;
     private readonly Button subscribeButton;
@@ -50,7 +51,7 @@ public sealed class LibraryWindow : Window
     public LibraryWindow(LibraryStore store, HttpMessageHandler? handler = null)
     {
         this.store = store;
-        Labels.Use(store.Language);
+        store.InitializeLanguage();
         RequestedThemeVariant = ThemeVariant.Dark;
         Background = Brush.Parse("#101722");
         Foreground = Brush.Parse("#F2F6FC");
@@ -63,6 +64,13 @@ public sealed class LibraryWindow : Window
         library = new PluginLibrary(store, (format, repo, token) => clients[format].GetLatestAsync(repo, token));
 
         installer = new PluginInstaller(http);
+        aboutButton = ActionButton("AOSP", ShowAbout);
+        aboutButton.FontSize = 30;
+        aboutButton.FontWeight = FontWeight.Bold;
+        aboutButton.Padding = new Thickness(0);
+        aboutButton.Background = Brushes.Transparent;
+        aboutButton.BorderThickness = new Thickness(0);
+        aboutButton.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
         preferencesButton = ActionButton(Labels.Preferences, Preferences);
         checkButton = ActionButton(Labels.Check, Refresh);
         subscribeButton = ActionButton(Labels.Subscribe, async () =>
@@ -83,7 +91,7 @@ public sealed class LibraryWindow : Window
             {
                 Line(new StackPanel { Spacing = 2, Children =
                     {
-                        new TextBlock { Text = "AOSP", FontSize = 30, FontWeight = FontWeight.Bold },
+                        aboutButton,
                         new TextBlock { Text = "Alliance of Open-source Sound Plugins", Foreground = Muted }
                     }},
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children =
@@ -120,11 +128,29 @@ public sealed class LibraryWindow : Window
     private void ApplyLanguage()
     {
         Title = Labels.Title;
+        ToolTip.SetTip(aboutButton, Labels.About);
         source.Watermark = Labels.Source;
         preferencesButton.Content = Labels.Preferences;
         checkButton.Content = Labels.Check;
         subscribeButton.Content = Labels.Subscribe;
         message.Text = "";
+    }
+
+    private Task ShowAbout()
+    {
+        var heading = Line(new TextBlock { Text = Labels.About, FontSize = 26, FontWeight = FontWeight.Bold },
+            ActionButton(Labels.Ok, () => { Content = main; aboutButton.Focus(); return Task.CompletedTask; }));
+        DockPanel.SetDock(heading, Dock.Top);
+        heading.Margin = new Thickness(0, 0, 0, 16);
+        var body = new StackPanel { Spacing = 16, Children =
+        {
+            new TextBlock { Text = Labels.Introduction, Foreground = Accent, TextWrapping = TextWrapping.Wrap }
+        }};
+        foreach (var paragraph in ProjectAgreement.Text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
+            body.Children.Add(new TextBlock { Text = paragraph, TextWrapping = TextWrapping.Wrap });
+        Content = new DockPanel { Margin = new Thickness(24), Children =
+            { heading, new ScrollViewer { Content = body } } };
+        return Task.CompletedTask;
     }
 
     private Task Preferences()
