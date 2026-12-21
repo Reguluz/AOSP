@@ -4,9 +4,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
-AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions()).SetupWithoutStarting();
+AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions
+    { UseHeadlessDrawing = false }).SetupWithoutStarting();
 var root = Directory.CreateTempSubdirectory("aosp-ui-");
 try
 {
@@ -14,23 +16,72 @@ try
     File.WriteAllText(store.SubscriptionsPath, "[]");
     var window = new LibraryWindow(store);
     window.Show();
-    var controls = window.GetVisualDescendants().ToArray();
-    var path = controls.OfType<TextBox>().Single(t => t.Watermark == "VST3 安装目录");
-    if (path.Text != LibraryStore.DefaultDirectory) throw new Exception("Initial directory");
-    path.Text = root.FullName;
-    controls.OfType<Button>().Single(b => Equals(b.Content, "保存目录"))
-        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    if (store.InstallDirectory != root.FullName) throw new Exception("Save directory");
-    var selector = controls.OfType<ComboBox>().Single();
-    selector.SelectedItem = PluginFormat.CLAP;
-    if (path.Text != PluginFormat.CLAP.DefaultPath()) throw new Exception("CLAP default");
-    path.Text = Path.Combine(root.FullName, "clap");
-    controls.OfType<Button>().Single(b => Equals(b.Content, "保存目录"))
-        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    if (store.Target != (PluginFormat.CLAP, path.Text)) throw new Exception("Saved CLAP target");
-    selector.SelectedItem = PluginFormat.VST3;
-    if (path.Text != root.FullName) throw new Exception("Previous VST3 directory");
+    T[] Controls<T>() => window.GetVisualDescendants().OfType<T>().ToArray();
+    void Click(string label)
+    {
+        Controls<Button>().Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+    TextBox PathBox(string format) => Controls<TextBox>().Single(t => t.Watermark == $"{format} 安装目录");
+    Click("偏好设置");
+    var vst = PathBox("VST3");
+    var clap = PathBox("CLAP");
+    if (vst.Text != LibraryStore.DefaultDirectory || clap.Text != PluginFormat.CLAP.DefaultPath())
+        throw new Exception("Default folders");
+    var extra = Path.Combine(root.FullName, "second");
+    vst.Text = root.FullName + Environment.NewLine + extra;
+    clap.Text = Path.Combine(root.FullName, "clap");
+    Controls<CheckBox>().Single(c => Equals(c.Content, "CLAP")).IsChecked = true;
+    Click("保存设置");
+    if (store.Targets().Length != 3 || store.Targets()[1].Directory != extra ||
+        store.Targets()[2] != new InstallTarget(PluginFormat.CLAP, clap.Text!)) throw new Exception("Saved targets");
+    Click("偏好设置");
+    if (PathBox("VST3").Text != vst.Text || PathBox("CLAP").Text != clap.Text) throw new Exception("Reload paths");
+    foreach (var box in Controls<CheckBox>()) box.IsChecked = false;
+    Click("保存设置");
+    if (store.Targets().Length != 3 || Controls<CheckBox>().Length == 0) throw new Exception("Reject empty selection");
+    Click("取消");
+    if (args is ["--screenshots", var output])
+    {
+        // Use fictional projects and an offline release feed. No user configuration is read.
+        File.WriteAllText(store.SubscriptionsPath, """["StudioDemo/Orbit-Delay","StudioDemo/Glass-EQ","StudioDemo/Mono-Synth"]""");
+        store.SavePreferences([new(PluginFormat.VST3, true, ["/home/demo/.vst3", "/home/demo/Audio/VST3"]),
+            new(PluginFormat.CLAP, true, ["/home/demo/.clap"])]);
+        var demo = new LibraryWindow(store, new DemoFeed());
+        window.Close();
+        window = demo;
+        demo.Show();
+        for (int i = 0; i < 300 && !Controls<TextBlock>().Any(t => t.Text?.Contains("3 个订阅") == true); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        void Capture(string name)
+        {
+            Dispatcher.UIThread.RunJobs();
+            using var bitmap = demo.CaptureRenderedFrame() ?? throw new Exception("Render failed");
+            bitmap.Save(Path.Combine(output, name));
+        }
+        Capture("aosp-main.png");
+        Click("偏好设置");
+        Capture("aosp-preferences.png");
+        if (!Controls<TextBlock>().Any(t => t.Text == "偏好设置")) throw new Exception("Missing preferences");
+    }
     window.Close();
     Console.WriteLine("PASS DesktopTests");
 }
 finally { root.Delete(true); }
+
+sealed class DemoFeed : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        var name = request.RequestUri!.Segments[^2].TrimEnd('/');
+        var version = name switch { "Orbit-Delay" => "1.4.0", "Glass-EQ" => "2.1.3", _ => "1.0.2" };
+        var formats = name == "Glass-EQ" ? "VST3" : "VST3-CLAP";
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent($$$"""[{"tag_name":"v{{{version}}}","assets":[{"name":"{{{name}}}-Linux-{{{formats}}}.zip"}]}]""")
+        });
+    }
+}

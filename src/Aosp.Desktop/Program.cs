@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Aosp.Core;
 
@@ -29,35 +31,33 @@ public sealed class App : Application
 
 public sealed class LibraryWindow : Window
 {
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    private readonly HttpClient http;
+    private static readonly IBrush Accent = Brush.Parse("#87D9FF");
+    private static readonly IBrush Muted = Brush.Parse("#ACBBD0");
+    private readonly DockPanel main;
     private readonly PluginLibrary library;
     private readonly PluginInstaller installer;
     private readonly LibraryStore store;
     private readonly StackPanel rows = new() { Spacing = 10 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly ComboBox formats = new() { ItemsSource = PluginFormats.Supported, MinWidth = 104 };
-    private readonly TextBox directory = new() { Watermark = "VST3 安装目录" };
     private readonly TextBox source = new() { Watermark = "GitHub、GitLab 或 Codeberg 仓库地址" };
     private readonly CancellationTokenSource lifetime = new();
 
-    public LibraryWindow(LibraryStore store)
+    public LibraryWindow(LibraryStore store, HttpMessageHandler? handler = null)
     {
         this.store = store;
+        RequestedThemeVariant = ThemeVariant.Dark;
+        Background = Brush.Parse("#101722");
+        Foreground = Brush.Parse("#F2F6FC");
+        http = handler == null ? new HttpClient() : new HttpClient(handler);
+        http.Timeout = TimeSpan.FromSeconds(60);
+        status.Foreground = Accent;
+        message.Foreground = Muted;
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AOSP/1.1");
         var clients = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
         library = new PluginLibrary(store, (format, repo, token) => clients[format].GetLatestAsync(repo, token));
 
-        formats.SelectionChanged += (_, _) =>
-        {
-            if (formats.SelectedItem is not PluginFormat format) return;
-            directory.Watermark = $"{format} 安装目录";
-            try { directory.Text = store.DirectoryFor(format); }
-            catch (Exception ex) { directory.Clear(); message.Text = ex.Message; }
-            Render();
-        };
-        DockPanel.SetDock(formats, Dock.Left);
-        formats.Margin = new Thickness(0, 0, 10, 0);
         installer = new PluginInstaller(http);
         Title = "AOSP · 插件管理器";
         Width = 860;
@@ -69,15 +69,16 @@ public sealed class LibraryWindow : Window
             Spacing = 12,
             Children =
             {
-                Line(new TextBlock { Text = "AOSP   /   插件管理器", FontSize = 26, FontWeight = FontWeight.Bold },
-                    ActionButton("检查更新", Refresh)),
-                Line(new DockPanel { Children = { formats, directory } }, ActionButton("保存目录", async () =>
-                {
-                    if (library.HasPendingInstalls) throw new InvalidOperationException("请等待安装完成。");
-                    store.SelectFormat((PluginFormat)formats.SelectedItem!, directory.Text ?? "");
-                    directory.Text = store.InstallDirectory;
-                    await Refresh();
-                })),
+                Line(new StackPanel { Spacing = 2, Children =
+                    {
+                        new TextBlock { Text = "AOSP", FontSize = 30, FontWeight = FontWeight.Bold },
+                        new TextBlock { Text = "Alliance of Open-source Sound Plugins", Foreground = Muted }
+                    }},
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children =
+                    {
+                        ActionButton("偏好设置", Preferences), ActionButton("检查更新", Refresh)
+                    }}),
+                new Separator { Margin = new Thickness(0, 4) },
                 Line(source, ActionButton("添加订阅", async () =>
                 {
                     store.Add(Repository.Parse(source.Text ?? ""));
@@ -88,15 +89,16 @@ public sealed class LibraryWindow : Window
             }
         };
         DockPanel.SetDock(header, Dock.Top);
-        Content = new DockPanel
+        main = new DockPanel
         {
             Margin = new Thickness(24),
             Children = { header, new ScrollViewer { Content = rows } }
         };
+        Content = main;
         library.Changed += Render;
         Opened += async (_, _) =>
         {
-            try { formats.SelectedItem = store.Target.Format; await Refresh(); }
+            try { await Refresh(); }
             catch (Exception ex) { message.Text = ex.Message; }
         };
         Closing += (_, e) =>
@@ -107,6 +109,68 @@ public sealed class LibraryWindow : Window
         };
         Closed += (_, _) => { lifetime.Cancel(); http.Dispose(); };
     }
+
+    private Task Preferences()
+    {
+        var fields = new List<Func<FormatPreference>>();
+        var panel = new StackPanel { Spacing = 14 };
+        var error = new TextBlock { Foreground = Brushes.Salmon, TextWrapping = TextWrapping.Wrap };
+        foreach (var preference in store.Preferences())
+        {
+            var format = preference.Format;
+            var enabled = new CheckBox { Content = format.ToString(), IsChecked = preference.Enabled, FontWeight = FontWeight.Bold };
+            var paths = new TextBox { AcceptsReturn = true, MinHeight = 64, MaxHeight = 126,
+                Text = preference.Text, Watermark = $"{format} 安装目录" };
+            var add = ActionButton("添加目录…", async () =>
+            {
+                var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                    { Title = $"添加 {format} 安装目录", AllowMultiple = true });
+                foreach (var folder in folders)
+                {
+                    if (folder.TryGetLocalPath() is { } path)
+                        paths.Text = (paths.Text?.Trim() + Environment.NewLine + path).Trim();
+                }
+            });
+            var reset = ActionButton("恢复默认", () => { paths.Text = format.DefaultPath(); return Task.CompletedTask; });
+            panel.Children.Add(Card(new StackPanel { Spacing = 10, Children =
+            {
+                Line(enabled, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { reset, add } }),
+                paths
+            }}));
+            fields.Add(() => FormatPreference.FromText(format, enabled.IsChecked == true, paths.Text));
+        }
+        var title = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 20), Children =
+        {
+            new TextBlock { Text = "偏好设置", FontSize = 26, FontWeight = FontWeight.Bold },
+            new TextBlock { Text = "勾选需要安装的格式。每行填写一个完整路径，安装时会写入该格式下的所有目录。",
+                Foreground = Muted, TextWrapping = TextWrapping.Wrap }
+        }};
+        var save = ActionButton("保存设置", async () =>
+        {
+            try
+            {
+                if (library.HasPendingInstalls) throw new InvalidOperationException("请等待安装任务完成。");
+                store.SavePreferences(fields.Select(field => field()));
+                Content = main;
+                await Refresh();
+            }
+            catch (Exception ex) { error.Text = ex.Message; }
+        });
+        save.Classes.Add("accent");
+        var cancel = ActionButton("取消", () => { Content = main; return Task.CompletedTask; });
+        var footer = Line(error, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, save } });
+        footer.Margin = new Thickness(0, 12, 0, 0);
+        DockPanel.SetDock(title, Dock.Top);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        Content = new DockPanel { Margin = new Thickness(24), Children = { title, footer, new ScrollViewer { Content = panel } } };
+        return Task.CompletedTask;
+    }
+
+    private static Border Card(Control content) => new()
+    {
+        Background = Brush.Parse("#192535"), BorderBrush = Brush.Parse("#314055"), BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(10), Padding = new Thickness(18), Child = content
+    };
 
     private Task Refresh() => library.CheckAsync(lifetime.Token, force: true);
 
@@ -132,11 +196,8 @@ public sealed class LibraryWindow : Window
 
     private void Render()
     {
-        formats.IsEnabled = !library.HasPendingInstalls;
-        bool pending = !Equals(formats.SelectedItem, library.Format);
-        status.Text = library.ConfigurationError ?? (pending ? "点击「保存目录」切换插件格式。" :
-            library.Checking ? "正在检查更新…" :
-            $"{library.Format}   ·   {library.Plugins.Count} 个订阅   ·   安装前请关闭音频宿主程序");
+        status.Text = library.ConfigurationError ?? (library.Checking ? "正在检查更新…" :
+            $"{library.FormatSummary}   ·   {library.Plugins.Count} 个订阅   ·   安装前请关闭音频宿主程序");
         rows.Children.Clear();
         foreach (var plugin in library.Plugins)
         {
@@ -152,7 +213,8 @@ public sealed class LibraryWindow : Window
                 if (busy) { library.Cancel(plugin); return; }
                 var files = await library.InstallAsync(installer, plugin, release!, destination, lifetime.Token);
                 message.Text = $"已安装 {string.Join(", ", files)}";
-            }, busy || (!pending && release?.Asset != null && plugin.Error == null && library.ConfigurationError == null));
+            }, busy || (release?.Asset != null && plugin.Error == null && library.ConfigurationError == null));
+            install.Classes.Add("accent");
             var remove = ActionButton("移除订阅", async () =>
             {
                 store.Remove(plugin.Repository);
@@ -166,17 +228,12 @@ public sealed class LibraryWindow : Window
                     new TextBlock { Text = plugin.Repository.Key, FontSize = 17, FontWeight = FontWeight.SemiBold,
                         TextTrimming = TextTrimming.CharacterEllipsis },
                     new TextBlock { Text = $"本地 {plugin.LocalVersion ?? "—"}    最新 {release?.Version ?? "—"}" },
-                    new TextBlock { Text = plugin.Error ?? release?.Asset?.Name ??
+                    new TextBlock { Foreground = Accent, Text = plugin.Error ?? release?.FormatSummary ??
                         (library.Checking ? "正在查询…" : "没有适用于当前平台的安装包"), TextWrapping = TextWrapping.Wrap }
                 }
             };
-            rows.Children.Add(new Border
-            {
-                BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(16),
-                Child = Line(info, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-                    Children = { install, remove } })
-            });
+            rows.Children.Add(Card(Line(info, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+                Children = { install, remove } })));
         }
     }
 }

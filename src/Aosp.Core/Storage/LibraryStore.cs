@@ -2,6 +2,15 @@ using System.Text.Json;
 
 namespace Aosp.Core;
 
+public sealed record FormatPreference(PluginFormat Format, bool Enabled, string[] Paths)
+{
+    public string Text => string.Join(Environment.NewLine, Paths);
+    public static FormatPreference FromText(PluginFormat format, bool enabled, string? text) =>
+        new(format, enabled, (text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+}
+
+public sealed record InstallTarget(PluginFormat Format, string Directory);
+
 public sealed class LibraryStore
 {
     public static string DefaultDirectory => OperatingSystem.IsWindows() ? @"C:\Program Files\Common Files\VST3" :
@@ -68,6 +77,44 @@ public sealed class LibraryStore
 
     private Settings LoadSettings() => File.Exists(settingsPath) ? Read<Settings>(settingsPath) : new(DefaultDirectory);
 
+    public FormatPreference[] Preferences()
+    {
+        var settings = LoadSettings();
+        return PluginFormats.Supported.Select(format =>
+        {
+            var paths = settings.Paths?.GetValueOrDefault(format) ?? [settings.PathFor(format)];
+            return new FormatPreference(format, settings.Enabled?.Contains(format) ?? settings.Format == format, paths);
+        }).ToArray();
+    }
+
+    public InstallTarget[] Targets()
+    {
+        var targets = Preferences().Where(p => p.Enabled)
+            .SelectMany(p => p.Paths.Select(path => new InstallTarget(p.Format, NormalizeDirectory(path)))).ToArray();
+        if (targets.Length == 0) throw new InvalidDataException("请至少选择一种插件格式并设置目录。");
+        return targets;
+    }
+
+    public void SavePreferences(IEnumerable<FormatPreference> preferences)
+    {
+        var paths = new Dictionary<PluginFormat, string[]>();
+        var enabled = new List<PluginFormat>();
+        foreach (var entry in preferences)
+        {
+            entry.Format.RequireSupported();
+            var locations = entry.Paths.Select(NormalizeDirectory)
+                .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
+            if (locations.Length == 0 && entry.Enabled)
+                throw new ArgumentException($"请为 {entry.Format} 设置安装目录。");
+            paths.Add(entry.Format, locations.Length == 0 ? [entry.Format.DefaultPath()] : locations);
+            if (entry.Enabled) enabled.Add(entry.Format);
+        }
+        if (enabled.Count == 0) throw new ArgumentException("请至少选择一种插件格式。");
+        var first = paths.ToDictionary(pair => pair.Key, pair => pair.Value[0]);
+        Save(settingsPath, new Settings(first.GetValueOrDefault(PluginFormat.VST3, DefaultDirectory),
+            enabled[0], first, enabled.ToArray(), paths));
+    }
+
     public (PluginFormat Format, string Directory) Target
     {
         get
@@ -83,15 +130,8 @@ public sealed class LibraryStore
     {
         format.RequireSupported();
         var path = NormalizeDirectory(directory);
-        var settings = LoadSettings() with { Format = format };
-        if (format == PluginFormat.VST3) settings = settings with { InstallDirectory = path };
-        else
-        {
-            var folders = settings.Folders ?? new();
-            folders[format] = path;
-            settings = settings with { Folders = folders };
-        }
-        Save(settingsPath, settings);
+        SavePreferences(Preferences().Select(p => p.Format == format
+            ? new FormatPreference(format, true, [path]) : p with { Enabled = false }));
     }
 
     public string InstallDirectory
@@ -206,7 +246,8 @@ public sealed class LibraryStore
 
     // Keep the original VST3 field so existing settings remain valid.
     private sealed record Settings(string InstallDirectory, PluginFormat Format = PluginFormat.VST3,
-        Dictionary<PluginFormat, string>? Folders = null)
+        Dictionary<PluginFormat, string>? Folders = null, PluginFormat[]? Enabled = null,
+        Dictionary<PluginFormat, string[]>? Paths = null)
     {
         public string PathFor(PluginFormat format)
         {

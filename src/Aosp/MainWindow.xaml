@@ -292,17 +292,9 @@
                         <TextBlock Text="例如 https://github.com/hachysu/iriscope 或 hachysu/iriscope" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
                     </StackPanel>
                     <StackPanel x:Name="SettingsPanel">
-                        <DockPanel Margin="0,0,0,9">
-                            <Button DockPanel.Dock="Right" Click="ResetDirectory" Style="{StaticResource Plain}" Height="24" Content="恢复默认" Foreground="{StaticResource Link}"/>
-                            <ComboBox x:Name="FormatBox" DockPanel.Dock="Left" Width="100" Margin="0,0,10,0"
-                                      Foreground="Black" AutomationProperties.Name="插件格式" SelectionChanged="ChangeFormat"/>
-                            <TextBlock VerticalAlignment="Center" Text="安装目录"/>
-                        </DockPanel>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="浏览…" Click="Browse" Margin="8,0,0,0"/>
-                            <TextBox x:Name="DirectoryBox" AutomationProperties.Name="安装目录"/>
-                        </DockPanel>
-                        <TextBlock Margin="0,8,0,0" Text="更改后将检测新目录，原有插件不会自动移动。" Style="{StaticResource Caption}"/>
+                        <TextBlock Text="勾选要安装的格式，每行输入一个完整目录。安装时会写入所有勾选的路径。"
+                                   TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+                        <StackPanel x:Name="FormatRows"/>
                         <Separator Margin="0,17,0,17" Background="{StaticResource Stroke}"/>
                         <CheckBox x:Name="StartAtLogin" Content="开机自启动并在系统托盘运行"/>
                         <TextBlock Text="打开窗口时立即检查，前台每分钟、托盘每小时检查一次。" Margin="0,10,0,0" Style="{StaticResource Caption}"/>

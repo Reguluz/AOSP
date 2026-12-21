@@ -86,7 +86,7 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
             if (!Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) || uri.Scheme != "https"
                 || uri.Host != repo.Host || !uri.IsDefaultPort || uri.UserInfo.Length > 0) continue;
             string name = Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath));
-            if (Score(name) == 0) name = link.Name;
+            if (!PluginFormats.Supported.Any(f => Score(name, f) > 0)) name = link.Name;
             assets.Add(new ApiAsset(name, 0, null) { Download = uri.AbsoluteUri });
         }
         return Build(repo, current.TagName, current.TagName, false, assets, response.Headers.ETag);
@@ -188,17 +188,23 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
     {
         if (string.IsNullOrWhiteSpace(tag)) throw new JsonException();
         string encodedTag = Uri.EscapeDataString(tag);
-        var best = assets.Select(a => (Asset: a, Score: Score(a.Name)))
-            .Where(x => x.Score > 0).OrderByDescending(x => x.Score).FirstOrDefault().Asset;
-        ReleaseAsset? asset = best == null ? null : new ReleaseAsset(best.Name,
-            best.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(best.Name)}", best.Size, best.Digest, format);
+        // All selected formats must come from one release snapshot.
+        ReleaseAsset? SelectAsset(PluginFormat target)
+        {
+            var best = assets.Select(a => (Asset: a, Score: Score(a.Name, target)))
+                .Where(x => x.Score > 0).OrderByDescending(x => x.Score).FirstOrDefault().Asset;
+            return best == null ? null : new ReleaseAsset(best.Name,
+                best.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(best.Name)}",
+                best.Size, best.Digest, target);
+        }
+        var available = PluginFormats.Supported.ToDictionary(f => f, SelectAsset);
         string page = repo.Host == "gitlab.com" ? $"{repo.Url}/-/releases/{encodedTag}" : $"{repo.Url}/releases/tag/{encodedTag}";
         string? icon = repo.Host == "github.com" ? $"https://github.com/{repo.Owner}.png?size=96" : null;
-        var release = new PluginRelease(tag, page, prerelease, asset, icon);
+        var release = new PluginRelease(tag, page, prerelease, available[format], icon) { Available = available };
         return new Snapshot(release, firstTag, etag, DateTimeOffset.UtcNow);
     }
 
-    private int Score(string file)
+    private static int Score(string file, PluginFormat format)
     {
         if (string.IsNullOrWhiteSpace(file)) return 0;
         string lower = file.ToLowerInvariant();

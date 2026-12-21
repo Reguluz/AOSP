@@ -29,10 +29,17 @@ public sealed class PluginInstaller(HttpClient http)
 
     private static string DownloadPath(Guid id) => Path.Combine(DownloadsDirectory, $"AOSP-{id:N}.part");
 
-    public async Task<string[]> InstallAsync(ReleaseAsset asset, string installDirectory,
-        IProgress<double>? progress, CancellationToken cancellationToken)
+    public Task<string[]> InstallAsync(ReleaseAsset asset, string installDirectory,
+        IProgress<double>? progress, CancellationToken cancellationToken) =>
+        InstallTargetsAsync(asset, [new InstallTarget(asset.Format, installDirectory)], progress, cancellationToken);
+
+    // A single release archive can serve several formats and folders. Verify it once and
+    // keep it open until all independent, per-directory transactions have completed.
+    internal async Task<string[]> InstallTargetsAsync(ReleaseAsset asset, InstallTarget[] targets,
+        IProgress<double>? progress, CancellationToken cancellationToken,
+        Action<InstallTarget, string[]>? committed = null)
     {
-        asset.Format.RequireSupported();
+        foreach (var target in targets) target.Format.RequireSupported();
         if (!Uri.TryCreate(asset.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidDataException("插件下载链接必须使用 HTTPS。");
         var id = Guid.NewGuid();
@@ -56,12 +63,27 @@ public sealed class PluginInstaller(HttpClient http)
                 throw new InvalidDataException("插件 SHA-256 校验失败，已取消安装。");
 
             progress?.Report(0.9);
-            var result = await Task.Run(() => Install(input, asset.Name, installDirectory, asset.Format,
-                () => Elevate(path, asset.Name, installDirectory, digest, asset.Format, cancellationToken),
-                cancellationToken.ThrowIfCancellationRequested), cancellationToken)
-                .ConfigureAwait(false);
+            var installed = new List<string>();
+            var errors = new List<string>();
+            foreach (var target in targets)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var names = await Task.Run(() => Install(input, asset.Name, target.Directory, target.Format,
+                        () => Elevate(path, asset.Name, target.Directory, digest, target.Format, cancellationToken),
+                        cancellationToken.ThrowIfCancellationRequested), cancellationToken).ConfigureAwait(false);
+                    committed?.Invoke(target, names);
+                    installed.AddRange(names);
+                }
+                catch (Exception ex) when (targets.Length > 1 && ex is not OperationCanceledException)
+                {
+                    errors.Add($"{target.Format} · {target.Directory} — {ex.Message}");
+                }
+            }
+            if (errors.Count > 0) throw new IOException(string.Join("\n", errors));
             progress?.Report(1);
-            return result;
+            return installed.ToArray();
         }
         finally
         {

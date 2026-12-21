@@ -1,6 +1,6 @@
 # AOSP · Alliance of Open-source Sound Plugins
 
-[简体中文](README.md) · **English**
+[简体中文](README.md) · **English** · [AOSP agreement and license notice](AGREEMENT.md)
 
 AOSP tracks releases from GitHub, GitLab and Codeberg and installs or updates **VST3 and CLAP** on Windows, Linux and macOS, **AAX** on Windows and macOS, and **AUv2** on macOS. The interface is in Chinese. The instructions below include the labels you’ll see in the app.
 
@@ -12,7 +12,7 @@ On the `universal` branch, install the [.NET 10 SDK](https://dotnet.microsoft.co
 dotnet run --project src/Aosp.Desktop
 ```
 
-1. Choose a format at the top, enter an absolute folder path and click **保存目录** (Save folder) to activate it.
+1. Open **偏好设置** (Preferences). Check the formats you want, enter one absolute path per line or click **添加目录…** (Add folder), then click **保存设置** (Save settings).
 2. Paste a repository URL and click **添加订阅** (Add subscription), then **检查更新** (Check for updates).
 3. Verify the source and package name. Close your audio host before choosing **安装** (Install) or **更新** (Update). AOSP processes queued jobs one at a time. You can cancel individual jobs.
 4. Reopen your host and rescan plugins. Use **移除订阅** (Remove subscription) to stop tracking a repository.
@@ -40,16 +40,20 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 ## Windows x64
 
 1. Install the .NET 10 SDK and run `dotnet run --project src/Aosp` from the root of this branch. The [upstream releases](https://github.com/Reguluz/AOSP/releases/latest) may only support VST3.
-2. Open **设置** (Settings), select a format, browse for its folder and click **保存设置** (Save settings). The default VST3 folder is `C:\Program Files\Common Files\VST3`.
+2. Open **设置** (Settings), check one or more formats, add the folders for each and click **保存设置** (Save settings). The default VST3 folder is `C:\Program Files\Common Files\VST3`.
 3. Close any host using the plugins. Choose **安装** (Install) or **更新** (Update). Jobs run in sequence and can be cancelled individually. Rescan plugins in your host when finished.
 4. Click **添加订阅** (Add subscription) and paste a repository URL. Use the trash icon to remove a subscription. You can also edit `subscriptions.json` beside the executable and press **F5** to reload.
 5. Closing the window leaves AOSP in the system tray. Right-click its icon and choose **退出 AOSP** (Quit AOSP) to exit.
 
 ## Format selection and installation folders
 
-AOSP checks and installs **one format at a time**. Each format remembers its own folder. Switching formats leaves existing files in place. To install two formats from the same release, install one, save the other format and install again. Wait for queued jobs to finish before switching.
+One **Install** or **Update** action covers all enabled formats available in the release. Each checked format installs into **every folder** listed under it. For example, two VST3 paths and one CLAP path create three installations. If a host scans both VST3 folders, it may list duplicates.
 
-For a mixed ZIP, AOSP extracts only the selected format. Windows and Linux also accept standalone `.clap` files. Use ZIP bundles for AAX, AUv2 and macOS CLAP. Standalone VST3 files remain supported. AOSP does not convert formats.
+Use one absolute path per line. Remove a line to stop using that folder, or uncheck a format to keep its paths for later. Save at least one format. Changing preferences leaves existing files in place. Finish or cancel queued jobs before saving changes.
+
+The app marks formats without a matching release asset. A shared archive downloads once. Each destination commits separately, so a later failure or cancellation leaves completed installations in place. Check the reported path before retrying.
+
+For a mixed ZIP, AOSP extracts only the selected formats. Windows and Linux also accept standalone `.clap` files. Use ZIP bundles for AAX, AUv2 and macOS CLAP. Standalone VST3 files remain supported. AOSP does not convert formats.
 
 CLAP and AU default to the current user’s folder. AAX defaults to the system-wide Pro Tools folder. These are standard locations. Your host must scan the chosen folder.
 
@@ -70,12 +74,16 @@ Sources include the [CLAP specification](https://github.com/free-audio/clap/blob
 
 ## Default subscriptions and licensing
 
-AOSP ships repository addresses only. It downloads plugins from the authors’ releases when you install them.
+**Each project retains its original license.** See the [AOSP agreement and license notice](AGREEMENT.md). AOSP ships repository addresses only. It downloads plugins from the authors’ releases when you install them.
 
 **[J-Sonic Suite (Multi-Compressor)](https://github.com/javelinmaxx/Multi-Compressor/blob/0.8.1/README.md#plugin-collection)** is developed by J-Sonic Team. Version 0.8.1 includes Yinyang Compressor, Shun De-Esser, Kuo Stereo, Zao Drive, Ren Transformer, Kuo Velvet, Xuan Phase, Lan Reverb, Nian Saturator and Qin Synth. Copyright belongs to the respective rights holders. The [license section](https://github.com/javelinmaxx/Multi-Compressor/blob/0.8.1/README.md#license) covers JUCE and does not specify separate terms for those ten plugins.
 
 **[Iriscope](https://hachysu.github.io/iriscope/)** © 2026 Hachysu. All rights reserved. This closed-source plugin is free for personal and commercial use. Its terms prohibit resale, redistribution, repackaging, reverse engineering and removal or alteration of copyright notices. See the [end-user license agreement](https://github.com/hachysu/iriscope/blob/main/EULA.md).
 
-## Windows interface
+## Desktop screenshots
 
-![AOSP showing installed and latest versions and installation status for Multi-Compressor and Iriscope](docs/aosp-main.png)
+The Linux interface below uses fictional subscriptions for illustration.
+
+![Plugin library showing available formats and a release without CLAP](docs/aosp-main.png)
+
+![Preferences with two VST3 paths and one CLAP path enabled](docs/aosp-preferences.png)

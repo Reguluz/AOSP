@@ -9,8 +9,12 @@ public static class InstallationTests
 {
     private sealed class Response(byte[] bytes) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+        }
     }
 
     private static byte[] Zip(params (string Name, byte[] Data)[] entries)
@@ -93,6 +97,51 @@ public static class InstallationTests
             store.SelectFormat(PluginFormat.VST3, shared);
             await Reject<InvalidOperationException>(() =>
                 library.InstallAsync(installer, stale, stale.Release!, shared, default));
+            var primary = Path.Combine(data, "primary");
+            var secondary = Path.Combine(data, "secondary");
+            var clapPath = Path.Combine(data, "clap");
+            store.SavePreferences([new(PluginFormat.VST3, true, [primary, secondary, primary]),
+                new(PluginFormat.CLAP, true, [clapPath])]);
+            Check(store.Targets().Length == 3, "Deduplicate paths within each format");
+            using var api = new HttpClient(new Response("""
+                [{"tag_name":"v3","assets":[{"name":"Echo-VST3-CLAP.zip"}]}]
+                """u8.ToArray()));
+            var releases = new ReleaseClient(api);
+            var batch = new PluginLibrary(store, releases.GetLatestAsync);
+            await batch.CheckAsync(default);
+            var item = batch.Plugins.Single();
+            var downloads = new Response(archive);
+            using var client = new HttpClient(downloads);
+            var multi = new PluginInstaller(client);
+            var result = await batch.InstallAsync(multi, item, item.Release!, primary, default);
+            Check(downloads.Requests == 1 && result.Length == 3, "One archive for three targets");
+            foreach (var target in store.Targets())
+            {
+                Check(Directory.GetFileSystemEntries(target.Directory).Single() ==
+                    Path.Combine(target.Directory, "Echo" + target.Format.Extension()), "Format-specific routing");
+                Check(store.GetLocalVersion(repo, target.Directory, format: target.Format) == "v3", "Batch receipt");
+            }
+            store.SavePreferences([new(PluginFormat.VST3, true, [primary]), new(PluginFormat.CLAP, false, [clapPath])]);
+            await Reject<InvalidOperationException>(() => batch.InstallAsync(multi, item, item.Release!, primary, default));
+            Check(downloads.Requests == 1, "Stale preferences must stop the download");
+
+            var blocked = Path.Combine(data, "blocked");
+            Directory.CreateDirectory(Path.Combine(blocked, "Echo.vst3"));
+            var valid = Path.Combine(data, "valid");
+            store.SavePreferences([new(PluginFormat.VST3, true, [blocked, valid]),
+                new(PluginFormat.CLAP, false, [clapPath])]);
+            using var partialApi = new HttpClient(new Response("""
+                [{"tag_name":"v4","assets":[{"name":"Echo-VST3-CLAP.zip"}]}]
+                """u8.ToArray()));
+            var partial = new PluginLibrary(store, new ReleaseClient(partialApi).GetLatestAsync);
+            await partial.CheckAsync(default);
+            var retry = partial.Plugins.Single();
+            await Reject<IOException>(() => partial.InstallAsync(multi, retry, retry.Release!, blocked, default));
+            Check(store.GetLocalVersion(repo, valid) == "v4" && retry.HasUpdate, "Keep successful installs on partial failure");
+            Check(store.GetLocalVersion(repo, clapPath, format: PluginFormat.CLAP) == "v3", "Skip unchecked format");
+            Check(!Directory.EnumerateFileSystemEntries(Path.Combine(blocked, "Echo.vst3")).Any(),
+                "Do not overwrite an unrelated directory");
+
             using var wrong = new HttpClient(new Response(Zip((Fixtures.Bundle("Echo.vst3"), module))));
             await Reject<InvalidDataException>(() => new PluginInstaller(wrong).InstallAsync(
                 new("Wrong.zip", repo.Url, 0, null, PluginFormat.CLAP), shared, null, default));

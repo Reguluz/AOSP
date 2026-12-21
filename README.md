@@ -1,6 +1,6 @@
 # AOSP · Alliance of Open-source Sound Plugins
 
-**简体中文** · [English](README.en.md)
+**简体中文** · [English](README.en.md) · [AOSP 项目约定与许可声明](AGREEMENT.md#aosp-项目约定与许可声明)
 
 AOSP 支持在 Windows、Linux 和 macOS 上安装 VST3 和 CLAP，在 Windows 和 macOS 上安装 AAX，并在 macOS 上安装 AUv2。
 
@@ -12,7 +12,7 @@ AOSP 支持在 Windows、Linux 和 macOS 上安装 VST3 和 CLAP，在 Windows �
 dotnet run --project src/Aosp.Desktop
 ```
 
-在顶部选择插件格式并输入完整的安装路径，点击「保存目录」切换格式。添加 GitHub、GitLab 或 Codeberg 仓库，然后点击「检查更新」。安装前请关闭音频宿主，核对仓库和安装包来源。安装后请重新扫描插件。关闭窗口将退出程序，Windows 托盘和开机启动功能仅在原 WPF 版中提供。
+打开「偏好设置」，勾选所需格式，每行输入一个完整路径或点击「添加目录…」，然后点击「保存设置」。添加 GitHub、GitLab 或 Codeberg 仓库，然后点击「检查更新」。安装前请关闭音频宿主，核对仓库和安装包来源。安装后请重新扫描插件。关闭窗口将退出程序，Windows 托盘和开机启动功能仅在原 WPF 版中提供。
 
 | 系统 | 默认 VST3 目录 | ZIP 内的模块示例 |
 | --- | --- | --- |
@@ -33,14 +33,18 @@ dotnet publish src/Aosp.Desktop -c Release --self-contained false -o dist/deskto
 ## Windows 操作说明
 
 1. 安装 .NET 10 SDK，在本分支项目根目录运行 `dotnet run --project src/Aosp`。[上游发布版](https://github.com/Reguluz/AOSP/releases/latest) 可能仅支持 VST3。
-2. 在右上角的**设置**中选择插件格式和安装目录，点击**保存设置**。VST3 默认目录是 `C:\Program Files\Common Files\VST3`。
+2. 在右上角的**设置**中勾选一种或多种格式并分别添加安装目录，点击**保存设置**。VST3 默认目录是 `C:\Program Files\Common Files\VST3`。
 3. 关闭正在使用插件的宿主软件，点击**安装**或**更新**。多个任务会依次执行，可单独取消。完成后，在宿主软件中重新扫描插件。
 4. 点击**添加订阅**并粘贴仓库地址，或点击垃圾桶图标移除订阅。也可以编辑与程序同目录的 `subscriptions.json`，保存后按 **F5** 刷新。
 5. 关闭窗口后，AOSP 会留在系统托盘。右键点击托盘图标，选择**退出 AOSP** 即可彻底退出。
 
 ## 插件格式与安装目录
 
-AOSP 每次检查和安装一种格式，各格式分别保存路径。切换格式不会移动原有文件。如需安装同一版本的多种格式，请等待当前安装队列完成后切换格式、保存并再次安装。
+点击一次「安装」或「更新」，程序会将当前版本提供的勾选格式安装到各自列出的**所有目录**。例如，两个 VST3 路径和一个 CLAP 路径会产生三份安装。若宿主同时扫描两个 VST3 目录，可能显示重复插件。
+
+每行填写一个完整路径。删除某一行即可停用该目录。取消勾选可停用某种格式并保留路径。请至少勾选一种格式。更改设置不会移动或删除已有文件。保存前请等待安装队列完成或取消任务。
+
+程序会标明缺少对应安装包的格式。同一压缩包只下载一次。各目录独立安装，后续失败或取消不会撤销已完成的安装。重试前请核对出错的路径。
 
 对于包含多种格式的 ZIP，程序只提取选中的格式。Windows 和 Linux 还支持独立的 `.clap` 文件。AAX、AUv2 和 macOS CLAP 请使用包含完整插件包的 ZIP。仍支持独立 VST3 文件。程序不会转换插件格式。
 
@@ -63,12 +67,16 @@ CLAP 宿主还会搜索 `CLAP_PATH` 中列出的目录。Windows 使用分号分
 
 ## 默认插件版权说明
 
-AOSP 仅预置订阅地址。安装时，程序从作者的发布页下载插件。
+**每个项目均保留原有许可证。** 详见 [AOSP 项目约定与许可声明](AGREEMENT.md#aosp-项目约定与许可声明)。AOSP 仅预置订阅地址。安装时，程序从作者的发布页下载插件。
 
 **[J-Sonic Suite（Multi-Compressor）](https://github.com/javelinmaxx/Multi-Compressor/blob/0.8.1/README.md#plugin-collection)** 由 J-Sonic Team 开发。0.8.1 版包含 Yinyang Compressor、Shun De-Esser、Kuo Stereo、Zao Drive、Ren Transformer、Kuo Velvet、Xuan Phase、Lan Reverb、Nian Saturator 和 Qin Synth。各插件版权归相应权利人所有。该版本的[许可说明](https://github.com/javelinmaxx/Multi-Compressor/blob/0.8.1/README.md#license)针对 JUCE 框架，未单独列明这 10 款插件的授权条款。
 
 **[Iriscope](https://hachysu.github.io/iriscope/)** © 2026 Hachysu，保留所有权利。该插件为免费闭源软件，允许在个人和商业项目中免费使用。禁止转售、再分发、重新打包、逆向工程及移除或篡改版权声明。详见[最终用户许可协议](https://github.com/hachysu/iriscope/blob/main/EULA.md)。
 
-## 主界面截图
+## 桌面版截图
 
-![AOSP 主界面，显示 Multi-Compressor 和 Iriscope 的本地版本、最新版本及安装状态](docs/aosp-main.png)
+以下 Linux 界面使用虚构的订阅项目进行演示。
+
+![插件列表展示了可用的格式，以及未提供 CLAP 的版本](docs/aosp-main.png)
+
+![偏好设置中勾选了两个 VST3 路径和一个 CLAP 路径](docs/aosp-preferences.png)

@@ -67,9 +67,9 @@ public partial class MainWindow : Window
                 (Brush)FindResource(button == Updates && updates > 0 ? "Link" : "Dim");
         }
         RefreshButton.IsEnabled = !Library.Checking;
-        FormatLabel.Text = $"{Library.Format} 安装目录";
-        PathText.Text = Library.Directory;
-        PathText.ToolTip = Library.Directory;
+        FormatLabel.Text = Library.FormatSummary;
+        PathText.Text = Library.Targets.Count > 1 ? $"共 {Library.Targets.Count} 个安装目录" : Library.Directory;
+        PathText.ToolTip = string.Join("\n", Library.Targets.Select(t => $"{t.Format} · {t.Directory}"));
         var failures = Library.Plugins.Count(p => p.Error != null);
         int errors = tiles.Values.Count(t => t.InstallError != null);
         ErrorDetails.Visibility = errors > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -204,15 +204,15 @@ public partial class MainWindow : Window
         if (tile.Busy) return;
         var plugin = tile.Plugin;
         if (plugin.Error != null || plugin.Release is not { } release) { app.Refresh(true); return; }
-        if (release.Asset is not { } asset) { Open(release.Url); return; }
+        if (release.Asset == null) { Open(release.Url); return; }
         string directory = Library.Directory;
         string action = tile.Updating ? "更新" : "安装";
-        string suite = Library.Format == PluginFormat.VST3 && asset.Name.StartsWith("J-Sonic-Suite-0.8.1-", StringComparison.OrdinalIgnoreCase)
-            ? "此版本包含 10 个 VST3 插件，将一并安装。\n" : "";
+        string targets = string.Join("\n", release.Destinations.Where(d => d.Asset != null)
+            .Select(d => $"{d.Target.Format} · {d.Asset!.Name} → {d.Target.Directory}"));
         ShowPanel(action + " " + tile.Name, Library.HasPendingInstalls ? "加入队列" : "确认" + action,
             () => Install(tile, release, directory),
             $"{plugin.Repository.Key}   ·   {release.Version}{(release.Prerelease ? "  (预发布)" : "")}\n" +
-            $"{asset.Name}\n\n{suite}安装到  {directory}\n\n仅安装可信来源的插件。将替换同名插件，请先关闭使用它们的宿主程序。");
+            $"{release.FormatSummary}\n\n{targets}\n\n仅安装可信来源的插件。将替换同名插件，请先关闭使用它们的宿主程序。");
     }
 
     private void CancelTransfer(object sender, RoutedEventArgs e) => Library.Cancel(Tile(sender).Plugin);
@@ -251,39 +251,45 @@ public partial class MainWindow : Window
         {
             var startup = LoginStartup.Enabled;
             StartAtLogin.IsChecked = startup;
-            FormatBox.ItemsSource = PluginFormats.Supported;
-            FormatBox.SelectedItem = Library.Format;
-            DirectoryBox.Text = Library.Directory;
+            FormatRows.Children.Clear();
+            var fields = new List<Func<FormatPreference>>();
+            foreach (var preference in app.Store.Preferences())
+            {
+                var format = preference.Format;
+                var enabled = new CheckBox { Content = format.ToString(), IsChecked = preference.Enabled };
+                var paths = new TextBox { Text = preference.Text, AcceptsReturn = true, Height = 58,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top };
+                var buttons = new DockPanel { Margin = new Thickness(0, 10, 0, 4) };
+                var reset = new Button { Content = "恢复默认", Style = (Style)FindResource("Plain"), Height = 26 };
+                reset.Click += (_, _) => paths.Text = format.DefaultPath();
+                var browse = new Button { Content = "添加目录…", Style = (Style)FindResource("Plain"), Height = 26 };
+                browse.Click += (_, _) =>
+                {
+                    var picker = new OpenFolderDialog { Title = $"添加 {format} 安装目录", Multiselect = true };
+                    if (picker.ShowDialog(this) == true)
+                        paths.Text = string.Join(Environment.NewLine, new[] { paths.Text.Trim() }.Concat(picker.FolderNames)).Trim();
+                };
+                DockPanel.SetDock(reset, Dock.Right);
+                DockPanel.SetDock(browse, Dock.Right);
+                buttons.Children.Add(reset);
+                buttons.Children.Add(browse);
+                buttons.Children.Add(enabled);
+                FormatRows.Children.Add(buttons);
+                FormatRows.Children.Add(paths);
+                fields.Add(() => FormatPreference.FromText(format, enabled.IsChecked == true, paths.Text));
+            }
             DownloadsHint.Text = $"临时下载至 {PluginInstaller.DownloadsDirectory}，安装后自动清理。";
             DownloadsHint.ToolTip = DownloadsHint.Text;
             ShowPanel("设置", "保存设置", () =>
             {
-                var format = (PluginFormat)FormatBox.SelectedItem;
-                if (Library.HasPendingInstalls && (format != Library.Format || DirectoryBox.Text != Library.Directory))
+                if (Library.HasPendingInstalls)
                     throw new InvalidOperationException("请在队列中的任务完成或取消后更改目录。");
-                app.Store.SelectFormat(format, DirectoryBox.Text);
+                app.Store.SavePreferences(fields.Select(field => field()));
                 if (StartAtLogin.IsChecked != startup) LoginStartup.Enabled = StartAtLogin.IsChecked == true;
                 app.Refresh(true);
             }, panel: SettingsPanel);
         }
         catch (Exception ex) { Info("无法读取设置", ex.Message); }
-    }
-
-    private void ChangeFormat(object sender, SelectionChangedEventArgs e)
-    {
-        if (FormatBox.SelectedItem is not PluginFormat format) return;
-        try { DirectoryBox.Text = app.Store.DirectoryFor(format); }
-        catch (Exception ex) { DirectoryBox.Clear(); Info("无法读取目录", ex.Message); }
-    }
-
-    private void ResetDirectory(object sender, RoutedEventArgs e) =>
-        DirectoryBox.Text = ((PluginFormat)FormatBox.SelectedItem).DefaultPath();
-
-    private void Browse(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFolderDialog { Title = $"选择 {FormatBox.SelectedItem} 安装目录", Multiselect = false };
-        if (Directory.Exists(DirectoryBox.Text)) dialog.InitialDirectory = DirectoryBox.Text;
-        if (dialog.ShowDialog(this) == true) DirectoryBox.Text = dialog.FolderName;
     }
 
     private void Info(string title, string text) => ShowPanel(title, "知道了", null, text);

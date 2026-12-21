@@ -1,6 +1,14 @@
 namespace Aosp.Core;
 
-public sealed record PluginRelease(string Version, string Url, bool Prerelease, ReleaseAsset? Asset, string? IconUrl);
+public sealed record PluginRelease(string Version, string Url, bool Prerelease, ReleaseAsset? Asset, string? IconUrl)
+{
+    internal IReadOnlyDictionary<PluginFormat, ReleaseAsset?>? Available { get; init; }
+    public IReadOnlyList<InstallDestination> Destinations { get; init; } = [];
+    public string FormatSummary => string.Join(" · ", Destinations.GroupBy(d => d.Target.Format)
+        .Select(g => g.First().Asset == null ? $"{g.Key} 暂无安装包" : $"{g.Key} × {g.Count()}"));
+}
+
+public sealed record InstallDestination(InstallTarget Target, ReleaseAsset? Asset);
 
 public sealed record ReleaseAsset(string Name, string Url, long Size, string? Digest,
     PluginFormat Format = PluginFormat.VST3);
