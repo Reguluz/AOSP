@@ -9,7 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions
-    { UseHeadlessDrawing = false }).SetupWithoutStarting();
+{ UseHeadlessDrawing = false }).SetupWithoutStarting();
 var root = Directory.CreateTempSubdirectory("aosp-ui-");
 try
 {
@@ -35,7 +35,10 @@ try
     T[] Controls<T>() => window.GetVisualDescendants().OfType<T>().ToArray();
     void Click(string label)
     {
-        Controls<Button>().Single(b => Equals(b.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var visible = Controls<Button>().Where(b => b.IsEffectivelyVisible);
+        var target = visible.SingleOrDefault(b => Equals(b.Content, label)) ??
+            visible.Single(b => Equals(Avalonia.Automation.AutomationProperties.GetName(b), label));
+        target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
     }
     Click("AOSP");
@@ -43,7 +46,7 @@ try
         throw new Exception("Chinese project agreement");
     Click("知道了");
     TextBox PathBox(string format) => Controls<TextBox>().Single(t => t.Watermark == $"{format} 安装目录");
-    Click("偏好设置");
+    Click("设置");
     var vst = PathBox("VST3");
     var clap = PathBox("CLAP");
     if (vst.Text != LibraryStore.DefaultDirectory || clap.Text != PluginFormat.CLAP.DefaultPath())
@@ -55,13 +58,13 @@ try
     Click("保存设置");
     if (store.Targets().Length != 3 || store.Targets()[1].Directory != extra ||
         store.Targets()[2] != new InstallTarget(PluginFormat.CLAP, clap.Text!)) throw new Exception("Saved targets");
-    Click("偏好设置");
+    Click("设置");
     if (PathBox("VST3").Text != vst.Text || PathBox("CLAP").Text != clap.Text) throw new Exception("Reload paths");
     foreach (var box in Controls<CheckBox>()) box.IsChecked = false;
     Click("保存设置");
     if (store.Targets().Length != 3 || Controls<CheckBox>().Length == 0) throw new Exception("Reject empty selection");
     Click("取消");
-    Click("偏好设置");
+    Click("设置");
     Controls<ComboBox>().Single().SelectedIndex = 1;
     Click("保存设置");
     Click("AOSP");
@@ -76,18 +79,18 @@ try
     Labels.Use(Labels.Chinese);
     window = new LibraryWindow(new LibraryStore(root.FullName, root.FullName));
     window.Show();
-    Click("Preferences");
+    Click("Settings");
     if (Controls<ComboBox>().Single().SelectedIndex != 1) throw new Exception("Language after restart");
     Controls<ComboBox>().Single().SelectedIndex = 0;
     Click("Cancel");
-    Click("Preferences");
+    Click("Settings");
     if (Controls<ComboBox>().Single().SelectedIndex != 1) throw new Exception("Cancelled language change");
     foreach (var box in Controls<CheckBox>()) box.IsChecked = false;
     Click("Save settings");
     if (!Controls<TextBlock>().Any(t => t.Text == "Select at least one plugin format."))
         throw new Exception("English validation error");
     Click("Cancel");
-    Click("Preferences");
+    Click("Settings");
     Controls<ComboBox>().Single().SelectedIndex = 0;
     Click("Save settings");
     if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back");
@@ -103,7 +106,11 @@ try
     }
     if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "新版本 v1.2.0")))
         throw new Exception("Desktop self-update badge missing");
-    Click("偏好设置");
+    Click("新版本 v1.2.0");
+    if (!Controls<TextBlock>().Any(t => t.Text?.Contains("v1.2.0") == true && t.Text.Contains("1.1.0")))
+        throw new Exception("Update confirmation missing versions");
+    Click(Labels.Cancel);
+    Click("设置");
     Controls<ComboBox>().Single().SelectedIndex = 1;
     Click("保存设置");
     if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "Update v1.2.0")))
@@ -113,7 +120,7 @@ try
         !Controls<TextBlock>().Any(t => t.Text == "Update available: v1.2.0"))
         throw new Exception("About view missing version or update status");
     Click("OK");
-    Click("Preferences");
+    Click("Settings");
     Controls<ComboBox>().Single().SelectedIndex = 2;
     Click("Save settings");
     if (store.Language != "ja" || window.Title != "AOSP · プラグイン管理")
@@ -126,47 +133,112 @@ try
         !Controls<TextBlock>().Any(t => t.Text == "新バージョン v1.2.0 が利用可能"))
         throw new Exception("Japanese agreement or update status missing");
     Click("OK");
-    Click("環境設定");
+    Click("設定");
     Controls<ComboBox>().Single().SelectedIndex = 0;
     Click("設定を保存");
     if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back from Japanese");
-    if (args is ["--screenshots", var output])
+    window.Close();
+    File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/Multi-Compressor","hachysu/iriscope"]""");
+    store.SavePreferences([new(PluginFormat.VST3, true, [root.FullName])]);
+    File.WriteAllText(Path.Combine(root.FullName, "Iriscope.vst3"), "test");
+    store.RecordInstall(Repository.Parse("hachysu/iriscope"), "v1.0", root.FullName, ["Iriscope.vst3"]);
+    var feed = new DemoFeed();
+    window = new LibraryWindow(store, feed);
+    window.Show();
+    void WaitFor(Func<bool> ready)
     {
-        // Use fictional projects and an offline release feed. No user configuration is read.
-        File.WriteAllText(store.SubscriptionsPath, """["StudioDemo/Orbit-Delay","StudioDemo/Glass-EQ","StudioDemo/Mono-Synth"]""");
-        store.SavePreferences([new(PluginFormat.VST3, true, ["/home/demo/.vst3", "/home/demo/Audio/VST3"]),
-            new(PluginFormat.CLAP, true, ["/home/demo/.clap"])]);
-        var demo = new LibraryWindow(store, new DemoFeed());
-        window.Close();
-        window = demo;
-        demo.Show();
-        for (int i = 0; i < 300 && !Controls<TextBlock>().Any(t => t.Text?.Contains("3 个订阅") == true); i++)
+        for (int i = 0; i < 300; i++)
         {
             Dispatcher.UIThread.RunJobs();
+            if (ready()) return;
             Thread.Sleep(10);
         }
-        void Capture(string name)
-        {
-            Dispatcher.UIThread.RunJobs();
-            using var bitmap = demo.CaptureRenderedFrame() ?? throw new Exception("Render failed");
-            bitmap.Save(Path.Combine(output, name));
-        }
-        Capture("aosp-main.png");
-        Click("偏好设置");
-        Capture("aosp-preferences.png");
-        Controls<ComboBox>().Single().SelectedIndex = 1;
-        Click("保存设置");
-        for (int i = 0; i < 300 && !Controls<TextBlock>().Any(t => t.Text?.Contains("Subscriptions: 3") == true); i++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            Thread.Sleep(10);
-        }
-        if (!Controls<TextBlock>().Any(t => t.Text?.Contains("CLAP unavailable") == true))
-            throw new Exception("English availability message");
-        Capture("aosp-main-en.png");
-        Click("Preferences");
-        Capture("aosp-preferences-en.png");
+        throw new Exception("Timed out waiting for desktop state");
     }
+    Border[] Tiles() => Controls<Border>().Where(b => b.DataContext is PluginTileState && b.Parent is Avalonia.Controls.Primitives.UniformGrid).ToArray();
+    WaitFor(() => Controls<Button>().Any(b => Equals(b.Content, Labels.UpdateCount(1))));
+    if (Tiles().Length != 2 || Tiles()[1].DataContext is not PluginTileState { Updating: true, CanAct: true })
+        throw new Exception("Expected two cards and one available update");
+    void Capture(string name)
+    {
+        if (args is not ["--screenshots", var output]) return;
+        Directory.CreateDirectory(output);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+        using var bitmap = window.CaptureRenderedFrame() ?? throw new Exception("Render failed");
+        bitmap.Save(Path.Combine(output, name));
+    }
+    window.UpdateLayout();
+    var first = Tiles()[0].Bounds;
+    var second = Tiles()[1].Bounds;
+    if (first.Width < 380 || first.Height < 275 || first.Right > second.Left || first.Y != second.Y)
+        throw new Exception($"Invalid two-column layout: {first}, {second}");
+    Capture("aosp-main.png");
+    Click(Labels.Settings);
+    Capture("aosp-preferences.png");
+    Click(Labels.Cancel);
+    Click(Labels.Rows);
+    window.UpdateLayout();
+    if (Tiles()[0].Bounds.Bottom > Tiles()[1].Bounds.Top || Tiles()[0].Bounds.Height > 100)
+        throw new Exception("List rows overlap or are too tall");
+    Capture("aosp-rows.png");
+    if (Tiles().Any(b => b.DataContext is not PluginTileState { Compact: true })) throw new Exception("List mode");
+    Click(Labels.UpdateCount(1));
+    if (Tiles().Length != 1) throw new Exception("Update filter");
+    Click(Labels.Update);
+    if (!Controls<TextBlock>().Any(t => t.Text?.Contains(root.FullName) == true)) throw new Exception("Install target missing");
+    Click(Labels.Cancel);
+    Click(Labels.Remove);
+    Click(Labels.Cancel);
+    if (store.LoadSubscriptions().Count != 2) throw new Exception("Cancelled unsubscribe");
+    Click(Labels.AllCount(2));
+    Click(Labels.Cards);
+    var search = Controls<TextBox>().Single(t => t.Watermark == Labels.Search);
+    search.Text = "JAVELIN";
+    WaitFor(() => Tiles().Length == 1);
+    if (Tiles()[0].DataContext is not PluginTileState { Name: "Multi-Compressor" }) throw new Exception("Author filter");
+    search.Text = "no results";
+    WaitFor(() => Tiles().Length == 0);
+    Click(Labels.ViewAll);
+    WaitFor(() => Tiles().Length == 2);
+    Click(Labels.Install);
+    Click(Labels.Confirm + Labels.Install);
+    WaitFor(() => Controls<ProgressBar>().Length == 1);
+    Click(Labels.Update);
+    Click(Labels.Enqueue);
+    WaitFor(() => Controls<ProgressBar>().Length == 2);
+    Capture("aosp-queue.png");
+    foreach (var tile in Tiles().Reverse())
+    {
+        var cancel = tile.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Labels.Cancel));
+        cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+    WaitFor(() => Controls<ProgressBar>().Length == 0);
+    feed.FailDownload = true;
+    Click(Labels.Install);
+    Click(Labels.Confirm + Labels.Install);
+    WaitFor(() => Controls<Button>().Any(b => b.IsEffectivelyVisible && Equals(b.Content, Labels.Errors(1))));
+    Click(Labels.Errors(1));
+    if (!Controls<TextBlock>().Any(t => t.Text == Labels.TaskErrors)) throw new Exception("Error details missing");
+    Click(Labels.Ok);
+    Click(Labels.InstalledCount(1));
+    Click(Labels.Remove);
+    Click(Labels.ConfirmRemove);
+    WaitFor(() => store.LoadSubscriptions().Count == 1 && Tiles().Length == 0);
+    Click("＋  " + Labels.Subscribe);
+    Controls<TextBox>().Single(t => t.Watermark == Labels.Source).Text = "hachysu/iriscope";
+    Click(Labels.Subscribe);
+    WaitFor(() => Tiles().Length == 2);
+    Click(Labels.Settings);
+    Controls<ComboBox>().Single().SelectedIndex = 1;
+    Click(Labels.Save);
+    WaitFor(() => Controls<Button>().Any(b => Equals(b.Content, "All   2")));
+    Capture("aosp-main-en.png");
+    Click(Labels.Settings);
+    Capture("aosp-preferences-en.png");
+    Click(Labels.Cancel);
     window.Close();
     Console.WriteLine("PASS DesktopTests");
 }
@@ -187,16 +259,26 @@ sealed class SelfUpdateFeed : HttpMessageHandler
 
 sealed class DemoFeed : HttpMessageHandler
 {
+    public bool FailDownload { get; set; }
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         if (request.RequestUri!.AbsolutePath.EndsWith(".atom"))
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
-        var name = request.RequestUri.Segments[^2].TrimEnd('/');
-        var version = name switch { "Orbit-Delay" => "1.4.0", "Glass-EQ" => "2.1.3", _ => "1.0.2" };
-        var formats = name == "Glass-EQ" ? "VST3" : "VST3-CLAP";
+        if (request.RequestUri.AbsolutePath.Contains("/releases/download/"))
+            return FailDownload ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)) : HoldDownload(token);
+        bool suite = request.RequestUri.Segments[^2].TrimEnd('/') == "Multi-Compressor";
+        var platform = OperatingSystem.IsMacOS() ? "macos-universal" : OperatingSystem.IsWindows() ? "win-x64" : "linux";
+        var version = suite ? "0.8.1" : "v1.1";
+        var size = suite ? 26020698 : 4576256;
         return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent($$$"""[{"tag_name":"v{{{version}}}","assets":[{"name":"{{{name}}}-Linux-{{{formats}}}.zip"}]}]""")
+            Content = new StringContent($$$"""[{"tag_name":"{{{version}}}","prerelease":{{{(suite ? "true" : "false")}}},"assets":[{"name":"Demo-{{{platform}}}-VST3.zip","size":{{{size}}}}]}]""")
         });
+    }
+
+    private static async Task<HttpResponseMessage> HoldDownload(CancellationToken token)
+    {
+        await Task.Delay(Timeout.Infinite, token);
+        throw new InvalidOperationException();
     }
 }

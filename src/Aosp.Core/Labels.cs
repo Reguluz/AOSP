@@ -84,8 +84,12 @@ public static class Labels
     public static string SupportedHosts => Pick("支持 GitHub、GitLab.com 和 Codeberg 公开仓库。", "Public GitHub, GitLab.com and Codeberg repositories are supported.", "GitHub・GitLab.com・Codeberg の公開リポジトリに対応しています。");
     public static string Example => Pick("例如 https://github.com/hachysu/iriscope 或 hachysu/iriscope", "Example: https://github.com/hachysu/iriscope or hachysu/iriscope", "例: https://github.com/hachysu/iriscope または hachysu/iriscope");
     public static string FolderHint => Pick("勾选要安装的格式，每行输入一个完整目录。安装时会写入所有勾选的路径。", "Select formats and enter one absolute path per line. Each selected format installs to every listed folder.", "導入する形式にチェックを入れ、絶対パスを 1 行ずつ入力してください。選択した全フォルダへ導入されます。");
-    public static string Login => Pick("开机自启动并在系统托盘运行", "Start in the system tray at sign-in", "サインイン時にシステムトレイで自動起動");
-    public static string Interval => Pick("打开窗口时立即检查，前台每分钟、托盘每小时检查一次。", "Checks on opening, every minute when visible and hourly in the tray.", "起動時に即時確認し、表示中は毎分、トレイ格納中は毎時確認します。");
+    public static string Login => OperatingSystem.IsMacOS()
+        ? Pick("登录时自动启动并在菜单栏运行", "Start in the menu bar at login", "ログイン時にメニューバーで自動起動")
+        : Pick("开机自启动并在系统托盘运行", "Start in the system tray at sign-in", "サインイン時にシステムトレイで自動起動");
+    public static string Interval => OperatingSystem.IsMacOS()
+        ? Pick("打开窗口时立即检查，前台每分钟、后台每小时检查一次。", "Checks on opening, every minute when visible and hourly in the background.", "起動時に即時確認し、表示中は毎分、バックグラウンドでは毎時確認します。")
+        : Pick("打开窗口时立即检查，前台每分钟、托盘每小时检查一次。", "Checks on opening, every minute when visible and hourly in the tray.", "起動時に即時確認し、表示中は毎分、トレイ格納中は毎時確認します。");
     public static string AllCount(int count) => Pick($"全部插件   {count}", $"All   {count}", $"すべて   {count}");
     public static string InstalledCount(int count) => Pick($"已安装   {count}", $"Installed   {count}", $"導入済み   {count}");
     public static string UpdateCount(int count) => Pick($"可更新   {count}", $"Updates   {count}", $"更新あり   {count}");
@@ -246,7 +250,11 @@ public static class Labels
     public static string AppUpdateTitle => Pick("发现 AOSP 新版本", "AOSP update available", "AOSP の新バージョンがあります");
     public static string OpenReleasePage => Pick("前往发布页", "Open release page", "リリースページを開く");
     public static string AppUpdatePackage(string name, string size) => Pick($"\n安装包  {name}{size}", $"\nPackage  {name}{size}", $"\nパッケージ  {name}{size}");
-    public static string AppUpdatePrompt(string current, string latest, string preview, string packageLine) => Pick(
+    public static string AppUpdatePrompt(string current, string latest, string preview, string packageLine) => !OperatingSystem.IsWindows() ?
+        AppVersionLabel(current) + "\n" + AppUpdateFound(latest) + preview + packageLine + "\n\n" +
+        Pick("从 GitHub 发布页下载适合本机的版本，退出 AOSP 后再替换应用。",
+            "Download the package for your system from GitHub and quit AOSP before replacing the app.",
+            "GitHub から対応版をダウンロードし、AOSP を終了してからアプリを置き換えてください。") : Pick(
         $"当前版本  v{current}\n最新版本  {latest}{preview}{packageLine}\n\n前往 GitHub 发布页下载新版压缩包。替换 AOSP.exe 前，请先从系统托盘退出 AOSP，并保留同目录的 subscriptions.json。",
         $"Current version  v{current}\nLatest version  {latest}{preview}{packageLine}\n\nOpen the GitHub release page to download the new package. Quit AOSP from the tray before replacing AOSP.exe and keep subscriptions.json.",
         $"現在バージョン  v{current}\n最新バージョン  {latest}{preview}{packageLine}\n\nGitHub リリースページから新版 ZIP をダウンロードしてください。AOSP.exe を差し替える前にトレイから AOSP を終了し、同じフォルダの subscriptions.json を残してください。");

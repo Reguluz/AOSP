@@ -1,7 +1,10 @@
 name: Release
+run-name: ${{ startsWith(github.ref, 'refs/heads/test/') && 'Test build' || 'Release' }} - ${{ github.ref_name }} - ${{ github.run_number }}
 
 on:
   push:
+    branches:
+      - 'test/**'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -13,6 +16,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  ARTIFACT_PREFIX: ${{ startsWith(github.ref, 'refs/heads/test/') && 'test' || 'release' }}
+  PACKAGE_VERSION: ${{ inputs.version }}
 
 jobs:
   windows:
@@ -28,18 +35,19 @@ jobs:
       - name: Run Windows tests
         shell: pwsh
         run: |
-          dotnet run --project tests/Aosp.Tests
-          dotnet run --project tests/Aosp.DesktopTests
-          dotnet run --project tests/Aosp.LayoutTests
+          foreach ($suite in 'Aosp.Tests', 'Aosp.DesktopTests', 'Aosp.LayoutTests') {
+            dotnet run --project "tests/$suite"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Package Windows x64
         shell: pwsh
         run: |
           $argsList = @('scripts/package-release.py', '--targets', 'win-x64', '--output', 'dist-release')
-          if ('${{ inputs.version }}' -ne '') { $argsList += @('--version', '${{ inputs.version }}') }
+          if ($env:PACKAGE_VERSION) { $argsList += @('--version', $env:PACKAGE_VERSION) }
           python @argsList
       - uses: actions/upload-artifact@v4
         with:
-          name: release-win-x64
+          name: ${{ env.ARTIFACT_PREFIX }}-win-x64
           path: dist-release/AOSP-*.zip
 
   macos:
@@ -58,13 +66,13 @@ jobs:
           dotnet run --project tests/Aosp.DesktopTests
       - name: Package macOS arm64 & x64
         run: |
-          VERSION_ARG=""
-          if [ -n "${{ inputs.version }}" ]; then VERSION_ARG="--version ${{ inputs.version }}"; fi
-          python3 scripts/package-release.py --targets macos-arm64 macos-x64 --output dist-release $VERSION_ARG
+          python3 scripts/package-release.py --targets macos-arm64 macos-x64 --output dist-release --version "$PACKAGE_VERSION"
       - uses: actions/upload-artifact@v4
         with:
-          name: release-macos
-          path: dist-release/AOSP-*.zip
+          name: ${{ env.ARTIFACT_PREFIX }}-macos
+          path: |
+            dist-release/AOSP-*.zip
+            dist-release/SHA256SUMS.txt
 
   linux:
     runs-on: ubuntu-latest
@@ -83,15 +91,14 @@ jobs:
           dotnet run --project tests/Aosp.DesktopTests
       - name: Package Linux x64 & arm64
         run: |
-          VERSION_ARG=""
-          if [ -n "${{ inputs.version }}" ]; then VERSION_ARG="--version ${{ inputs.version }}"; fi
-          python3 scripts/package-release.py --targets linux-x64 linux-arm64 --output dist-release $VERSION_ARG
+          python3 scripts/package-release.py --targets linux-x64 linux-arm64 --output dist-release --version "$PACKAGE_VERSION"
       - uses: actions/upload-artifact@v4
         with:
-          name: release-linux
+          name: ${{ env.ARTIFACT_PREFIX }}-linux
           path: dist-release/AOSP-*.tar.gz
 
   publish:
+    if: ${{ !startsWith(github.ref, 'refs/heads/test/') }}
     needs: [windows, macos, linux]
     runs-on: ubuntu-latest
     permissions:

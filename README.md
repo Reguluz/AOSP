@@ -7,14 +7,24 @@ AOSP 是一款轻量级音频插件管理器，支持从 GitHub、GitLab 和 Cod
 ## 快速开始
 
 - **Windows x64**：从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载 `win-x64.zip` 解压到可写目录并运行 `AOSP.exe`（无需 .NET 运行时）。
-- **macOS（Apple Silicon / Intel）**：从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载对应架构的 `macos-*.zip`，解压得到 `AOSP.app` 后拖入“应用程序”。首次打开若遇未签名拦截，可执行 `xattr -cr /Applications/AOSP.app`。
+- **macOS（Apple Silicon / Intel）**：从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载对应架构的 `macos-*.zip`，解压得到 `AOSP.app` 后拖入“应用程序”。
 - **Linux（x64 / arm64）**：从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载 `linux-*.tar.gz`，解压后直接运行 `./AOSP`（也可自行通过 .NET 10 SDK 运行 `dotnet run --project src/Aosp.Desktop`）。
+
+### macOS 首次打开
+
+当前版本使用临时签名，未经 Apple 公证。如果出现“Apple 无法验证 AOSP 是否包含恶意软件”，请先确认压缩包来自上方官方发布页，且 SHA-256 与同一版本的 `SHA256SUMS.txt` 一致。
+
+1. 双击“应用程序”里的 `AOSP.app`，看到提示后点“完成”。
+2. 打开“系统设置 → 隐私与安全性”，向下滚动到“安全性”，找到 AOSP，点“仍要打开”。
+3. 按提示用密码或触控 ID 确认，再点“打开”。
+
+此操作仅对 AOSP 生效。如果系统提示应用已损坏或会损害电脑，请停止操作。参见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
 ## 简单说明
 
-1. 在**设置 / 偏好设置**中可切换界面语言、勾选插件格式并配置多个安装目录（Windows VST3 默认 `C:\Program Files\Common Files\VST3`）。
-2. 点击**添加订阅**粘贴仓库地址（也可编辑同目录的 `subscriptions.json` 后按 **F5** 刷新），点击**安装**或**更新**前请先关闭音频宿主，完成后重新扫描插件。
-3. AOSP 会自动检测自身新版本并在标题栏、系统托盘和设置中提示；Windows 下关闭窗口会留在托盘，右键可彻底退出。点击左上角 **AOSP** 可离线查看项目约定与许可声明。
+1. 在**设置**中可切换界面语言、勾选插件格式并配置多个安装目录（Windows VST3 默认 `C:\Program Files\Common Files\VST3`）。
+2. 点击**添加订阅**粘贴仓库地址（也可点击右下角的**编辑 JSON** 修改 `subscriptions.json` 后按 **F5** 刷新），点击**安装**或**更新**前请先关闭音频宿主，完成后重新扫描插件。
+3. AOSP 会自动检测自身新版本并在标题栏、系统托盘和设置中提示；关闭窗口后，Windows 版留在系统托盘，macOS 版留在菜单栏。可从对应菜单或设置中退出 AOSP。点击左上角 **AOSP** 可离线查看项目约定与许可声明。
 
 ## 默认插件版权说明
 
