@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Aosp.Core;
 
-internal sealed class Vst3Package
+internal sealed class PluginPackage
 {
     private const long MaxExpandedSize = 2L * 1024 * 1024 * 1024;
     private static readonly StringComparer FileNames = StringComparer.OrdinalIgnoreCase;
@@ -12,20 +12,22 @@ internal sealed class Vst3Package
     private readonly Action checkCancellation;
     public string[] Names { get; }
 
-    public Vst3Package(string name, ZipArchive? zip, Action checkCancellation)
+    public PluginPackage(string name, ZipArchive? zip, PluginFormat format, Action checkCancellation)
     {
+        format.RequireSupported();
         this.checkCancellation = checkCancellation;
         ValidateSegment(name);
         if (zip is null)
         {
-            if (!IsVst(name)) throw new InvalidDataException("仅支持 VST3 文件和 ZIP 压缩包。");
+            if (!format.AllowsFile() || !format.Matches(name))
+                throw new InvalidDataException(Labels.BadPackage(format));
             files.Add(name, null);
             Names = [name];
             return;
         }
 
-        // Locate the outer .vst3 folder, never install its inner DLL as a separate plug-in.
-        if (zip.Entries.Count > 20000) throw new InvalidDataException("压缩包文件过多。");
+        // Only inspect outer packages. A module nested in another format is not a separate plugin.
+        if (zip.Entries.Count > 20000) throw new InvalidDataException(Labels.TooManyFiles);
         var groups = new Dictionary<string, List<(string Relative, ZipArchiveEntry Entry)>>(FileNames);
         long remaining = MaxExpandedSize;
         foreach (var entry in zip.Entries)
@@ -33,15 +35,15 @@ internal sealed class Vst3Package
             checkCancellation();
             if (((entry.ExternalAttributes >> 16) & 0xf000) == 0xa000 ||
                 (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("压缩包中包含不支持的链接。");
+                throw new InvalidDataException(Labels.Links);
             var path = entry.FullName.Replace('/', '\\');
             if (path.EndsWith('\\')) continue;
             var parts = path.Split('\\').Where(p => p != ".").ToArray();
             if (parts.Contains("__MACOSX") || parts.LastOrDefault()?.StartsWith("._") == true) continue;
             foreach (var part in parts) ValidateSegment(part);
-            var first = Array.FindIndex(parts, IsVst);
-            if (first < 0) continue;
-            if (entry.Length > remaining) throw new InvalidDataException("插件解压后超过 2 GB。");
+            var first = Array.FindIndex(parts, LibraryStore.IsPluginName);
+            if (first < 0 || !format.Matches(parts[first])) continue;
+            if (entry.Length > remaining) throw new InvalidDataException(Labels.ExpandedSize);
             remaining -= entry.Length;
             string origin = Path.Combine(parts[..(first + 1)]);
             if (!groups.TryGetValue(origin, out var group)) groups.Add(origin, group = []);
@@ -52,28 +54,25 @@ internal sealed class Vst3Package
         foreach (var (origin, entries) in groups)
         {
             var root = Path.GetFileName(origin);
-            if (!entries.Any(e => FileNames.Equals(e.Relative, root) ||
-                                  FileNames.Equals(e.Relative, BinaryPath(root)))) continue;
-            if (!names.Add(root)) throw new InvalidDataException($"安装包中存在多个同名插件 {root}。");
+            bool standalone = format.AllowsFile() && entries.Any(e => FileNames.Equals(e.Relative, root));
+            bool bundle = (format != PluginFormat.CLAP || OperatingSystem.IsMacOS()) &&
+                entries.Any(e => NativePlugin.IsModule(root, e.Relative));
+            if (!standalone && !bundle) continue;
+            if (!names.Add(root)) throw new InvalidDataException(Labels.DuplicatePlugin(root));
             foreach (var (relative, entry) in entries)
-                if (!files.TryAdd(relative, entry)) throw new InvalidDataException("压缩包中包含重复文件。");
+                if (!files.TryAdd(relative, entry)) throw new InvalidDataException(Labels.DuplicateFiles);
         }
-        if (names.Count == 0) throw new InvalidDataException("压缩包中没有 Windows x64 VST3 插件。");
+        if (names.Count == 0) throw new InvalidDataException(Labels.NoCompatible(format));
         Names = names.ToArray();
     }
 
-    private static bool IsVst(string name) =>
-        name.Length > 5 && name.EndsWith(".vst3", StringComparison.OrdinalIgnoreCase);
-
-    private static string BinaryPath(string name) => Path.Combine(name, "Contents", "x86_64-win", name);
-
     private static void ValidateSegment(string segment)
     {
-        if (string.IsNullOrWhiteSpace(segment) || segment.Length > 255 || segment.EndsWith('.') ||
+        if (string.IsNullOrWhiteSpace(segment) || segment.Contains(':') || segment.Contains('\\') || segment.Length > 255 || segment.EndsWith('.') ||
             segment.EndsWith(' ') || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             Regex.IsMatch(segment, @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            throw new InvalidDataException("安装包中包含不安全的文件名。");
+            throw new InvalidDataException(Labels.UnsafeName);
     }
 
     private void Extract(string staging, Stream raw)
@@ -91,17 +90,24 @@ internal sealed class Vst3Package
             {
                 checkCancellation();
                 int count = source.Read(buffer, 0, (int)Math.Min(left, buffer.Length));
-                if (count == 0) throw new InvalidDataException("插件文件不完整。");
+                if (count == 0) throw new InvalidDataException(Labels.IncompleteFile);
                 output.Write(buffer, 0, count);
                 left -= count;
             }
-            if (source.ReadByte() != -1) throw new InvalidDataException("插件文件长度异常。");
+            if (source.ReadByte() != -1) throw new InvalidDataException(Labels.BadLength);
         }
         foreach (var name in Names)
         {
             checkCancellation();
-            var binary = File.Exists(Path.Combine(staging, name)) ? name : BinaryPath(name);
-            using var stream = File.OpenRead(Path.Combine(staging, binary));
+            var binary = PluginVersion.FindBinary(staging, name)
+                ?? throw new InvalidDataException(Labels.Module(name));
+            using var stream = binary.OpenRead();
+            if (!OperatingSystem.IsWindows())
+            {
+                NativePlugin.Validate(stream);
+                File.SetUnixFileMode(stream.Name, File.GetUnixFileMode(stream.Name) | UnixFileMode.UserExecute);
+                continue;
+            }
             using var pe = new PEReader(stream);
             try
             {
@@ -110,7 +116,7 @@ internal sealed class Vst3Package
             }
             catch (BadImageFormatException e)
             {
-                throw new InvalidDataException($"{name} 不是有效的 Windows x64 插件。", e);
+                throw new InvalidDataException(Labels.InvalidWindows(name), e);
             }
         }
     }
@@ -155,7 +161,7 @@ internal sealed class Vst3Package
             catch (Exception e)
             {
                 keepBackup = true;
-                throw new IOException($"还原旧插件时发生错误，请保留备份目录 {backup}。", e);
+                throw new IOException(Labels.Backup(backup), e);
             }
             throw;
         }
@@ -174,7 +180,7 @@ internal sealed class Vst3Package
     private void CheckExisting(string path)
     {
         if (Directory.Exists(path) && !Directory.Exists(Path.Combine(path, "Contents")))
-            throw new IOException($"目标中存在同名的非插件目录 {path}。");
+            throw new IOException(Labels.Conflict(path));
         var pending = new Stack<string>();
         pending.Push(path);
         while (pending.TryPop(out var item))
@@ -182,7 +188,7 @@ internal sealed class Vst3Package
             checkCancellation();
             var attributes = File.GetAttributes(item);
             if (attributes.HasFlag(FileAttributes.ReparsePoint))
-                throw new IOException($"无法覆盖链接 {item}。");
+                throw new IOException(Labels.LinkConflict(item));
             if (attributes.HasFlag(FileAttributes.Directory))
             {
                 foreach (var child in Directory.EnumerateFileSystemEntries(item)) pending.Push(child);
@@ -194,7 +200,7 @@ internal sealed class Vst3Package
             }
             catch (IOException e)
             {
-                throw new IOException($"插件正在使用中，请先关闭宿主程序再重试。{path}", e);
+                throw new IOException(Labels.InUse(path), e);
             }
         }
     }

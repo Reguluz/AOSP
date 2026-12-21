@@ -32,7 +32,8 @@ internal static class Program
                 Resources = new ResourceDictionary { Source = new Uri("/AOSP;component/Theme.xaml", UriKind.Relative) }
             };
             var store = new LibraryStore(root.FullName, root.FullName) { InstallDirectory = root.FullName };
-            app.Configure(store, (repo, _) =>
+            store.SavePreferences(store.Preferences(), Labels.Chinese);
+            app.Configure(store, (_, repo, _) =>
             {
                 bool suite = repo.Name == "Multi-Compressor";
                 var asset = new ReleaseAsset(suite ? "Suite.zip" : "Iriscope.vst3", repo.Url, suite ? 26020698 : 4576256, null);
@@ -42,6 +43,10 @@ internal static class Program
             var window = new MainWindow(app);
             window.Render();
             CheckLayout(window, 1000, 525, "cards", args);
+            window.AboutButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!window.Message.Text.Contains(Labels.Introduction) || !window.Message.Text.Contains("每个项目均保留原有许可证"))
+                throw new Exception("Missing AOSP introduction or agreement");
+            window.AcceptButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var iris = app.Library.Plugins[1];
             File.WriteAllText(Path.Combine(root.FullName, "Iriscope.vst3"), "test");
             store.RecordInstall(iris.Repository, "v1.0", root.FullName, ["Iriscope.vst3"]);

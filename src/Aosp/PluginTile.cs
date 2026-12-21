@@ -38,10 +38,11 @@ public sealed class PluginTile : INotifyPropertyChanged
     };
     public ImageSource Icon { get; private set; }
     public string? InstallError { get; set; }
-    public string Detail => InstallError ?? Plugin.Error ?? (Release is { Asset: null } ? "未找到兼容的 Windows x64 VST3 发布包。" :
-        IsSuite ? "J-Sonic 音频效果器与合成器套件" :
-        IsIris ? "立体声声场分析与声音隔离工具  ·  免费闭源" : Release?.Asset?.Name ?? Plugin.Repository.Key);
-    public string Local => Plugin.LocalVersion ?? "未安装";
+    public string Detail => InstallError ?? Plugin.Error ?? (library.Targets.Count > 1 && Release != null ? Release.FormatSummary :
+        Release is { Asset: null } ? Labels.NoWindowsPackage :
+        IsSuite ? Labels.Suite :
+        IsIris ? Labels.Iris : Release?.Asset?.Name ?? Plugin.Repository.Key);
+    public string Local => Plugin.LocalVersion ?? Labels.Missing;
     public string Latest => Plugin.Error == null ? Release?.Version ?? "—" : "—";
     public string Size => Release?.Asset?.Size is > 0 and var bytes ? $"{bytes / 1048576d:0.#} MB" : "—";
     public bool Preview => Release?.Prerelease == true;
@@ -51,19 +52,19 @@ public sealed class PluginTile : INotifyPropertyChanged
     public bool Cancelling => Active && library.CancellationRequested;
     public bool CanCancel => Busy && !Cancelling;
     public int Percent => Active ? library.Percent : 0;
-    public string TransferLabel => Cancelling ? "正在取消…" : !Active ? $"等待 #{QueuePosition}" :
-        Percent >= 90 ? "正在安装…" : Percent >= 85 ? "正在校验…" : $"下载  {Percent}%";
+    public string TransferLabel => Cancelling ? Labels.Cancelling : !Active ? Labels.QueueNumber(QueuePosition) :
+        Percent >= 90 ? Labels.Installing : Percent >= 85 ? Labels.Verifying : Labels.Progress(Percent);
     public bool Updating => Plugin.HasUpdate && Release?.Asset != null && !Busy;
     public bool Current => Plugin.Error == null && Plugin.LocalVersion != null && Release != null && !Plugin.HasUpdate;
     public bool Supported => Release?.Asset != null;
     public bool CanAct => !Busy && library.ConfigurationError == null &&
         (Plugin.Error != null ? !library.Checking : Release != null && (!Current || !Supported));
-    public string State => Cancelling ? "取消中" : Active ? (Percent >= 90 ? "安装中" : Percent >= 85 ? "校验中" : "下载中") :
-        Busy ? "排队中" : InstallError != null ? "任务失败" : Plugin.Error != null ? "检查失败" : Release == null ? "正在检查" :
-        !Supported ? "手动安装" : Updating ? "可更新" : Current ? "已安装" : "可安装";
+    public string State => Cancelling ? Labels.CancelState : Active ? (Percent >= 90 ? Labels.InstallState : Percent >= 85 ? Labels.VerifyState : Labels.DownloadState) :
+        Busy ? Labels.Queued : InstallError != null ? Labels.Failed : Plugin.Error != null ? Labels.CheckFailed : Release == null ? Labels.CheckState :
+        !Supported ? Labels.Manual : Updating ? Labels.Updates : Current ? Labels.Installed : Labels.Ready;
     public string Tint => InstallError != null || Plugin.Error != null ? "#FFAF80" : Current ? "#69D5AA" : "#86B4FF";
-    public string Action => Plugin.Error != null ? "重新检查" : Release == null ? "正在检查…" :
-        !Supported ? "查看发布页" : Updating ? "更新" : Current ? "已是最新" : "安装";
+    public string Action => Plugin.Error != null ? Labels.Retry : Release == null ? Labels.Checking :
+        !Supported ? Labels.ViewRelease : Updating ? Labels.Update : Current ? Labels.Current : Labels.Install;
     public string ActionIcon => Busy ? "\uE895" : Release == null || Plugin.Error != null ? "\uE72C" :
         !Supported ? "\uE8A7" : Updating ? "\uE895" : Current ? "\uE73E" : "\uE896";
 

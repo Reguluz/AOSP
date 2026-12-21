@@ -58,9 +58,9 @@ public static class StorageTests
     private static void Versions(string root, string data, string app)
     {
         var store = new LibraryStore(data, app);
-        Check(store.InstallDirectory == @"C:\Program Files\Common Files\VST3", "default VST3 directory");
+        Check(store.InstallDirectory == LibraryStore.DefaultDirectory, "default VST3 directory");
         var directory = Directory.CreateDirectory(Path.Combine(root, "音频 插件")).FullName;
-        store.InstallDirectory = directory + "\\";
+        store.InstallDirectory = directory + Path.DirectorySeparatorChar;
         Throws<ArgumentException>(() => store.InstallDirectory = "relative");
         Throws<ArgumentException>(() => store.InstallDirectory = @"C:\Invalid*");
         Throws<ArgumentException>(() => store.InstallDirectory = store.SubscriptionsPath);
@@ -89,16 +89,17 @@ public static class StorageTests
         foreach (var name in plugins)
         {
             var contents = Path.Combine(directory, name, "Contents");
-            var arch = Directory.CreateDirectory(Path.Combine(contents, "x86_64-win")).FullName;
+            var module = Path.Combine(directory, Fixtures.Bundle(name));
+            Directory.CreateDirectory(Path.GetDirectoryName(module)!);
             var resources = Directory.CreateDirectory(Path.Combine(contents, "Resources")).FullName;
-            File.WriteAllBytes(Path.Combine(arch, name), [1]);
+            File.WriteAllBytes(module, [1]);
             File.WriteAllText(Path.Combine(resources, "moduleinfo.json"), """{"Version":"0.8.1","Classes":[{},],}""");
         }
         Check(store.GetLocalVersion(Repository.Parse("someone/kuo-stereo"), directory) == "0.8.1", "JUCE moduleinfo with trailing commas");
         Check(store.GetLocalVersion(suite, directory) == "未知", "partial unmanaged J-Sonic suite");
         store.RecordInstall(suite, "v2", directory, plugins);
         Check(store.GetLocalVersion(suite, directory) == "v2", "managed bundles use the release tag");
-        File.Delete(Path.Combine(directory, plugins[0], "Contents", "x86_64-win", plugins[0]));
+        File.Delete(Path.Combine(directory, Fixtures.Bundle(plugins[0])));
         Check(store.GetLocalVersion(suite, directory) == "未知", "partial managed suite");
     }
 

@@ -40,7 +40,7 @@ public static class QueueTests
         var folder = Directory.CreateTempSubdirectory("AOSP-queue-");
         var root = folder.FullName;
         var store = new LibraryStore(root, root) { InstallDirectory = root };
-        var binary = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "version.dll"));
+        var binary = Fixtures.Binary();
         string digest = "sha256:" + Convert.ToHexString(SHA256.HashData(binary));
         bool refreshed = false;
         var library = new PluginLibrary(store, (repo, _) =>

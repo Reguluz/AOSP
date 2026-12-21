@@ -19,6 +19,7 @@
     </Style>
     <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource White}">
         <Setter Property="IsEnabled" Value="{Binding CanAct}"/>
+        <Setter Property="Padding" Value="4,0"/>
         <Setter Property="ToolTip" Value="{Binding ReleaseTip}"/>
         <EventSetter Event="Click" Handler="Act"/>
         <Style.Triggers>
@@ -44,7 +45,7 @@
                     <TextBlock Text="{Binding Action}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <Button Grid.Column="1" Margin="8,0,0,0" Click="Remove" ToolTip="移除订阅" AutomationProperties.Name="移除订阅"
+            <Button Grid.Column="1" Margin="8,0,0,0" Click="Remove" ToolTip="{DynamicResource Labels.Remove}" AutomationProperties.Name="{DynamicResource Labels.Remove}"
                     Style="{StaticResource IconButton}" Content="&#xE74D;" FontSize="14"/>
           </Grid>
           <Grid Visibility="{Binding Busy,Converter={StaticResource Visible}}">
@@ -62,8 +63,8 @@
                     </ProgressBar.Template>
                 </ProgressBar>
             </Grid>
-            <Button Grid.Column="1" Content="取消" Click="CancelTransfer" IsEnabled="{Binding CanCancel}"
-                    Width="58" ToolTip="取消此任务，继续处理队列中的其他插件"/>
+            <Button Grid.Column="1" Content="{DynamicResource Labels.Cancel}" Click="CancelTransfer" IsEnabled="{Binding CanCancel}"
+                    Width="68" Padding="2,0" ToolTip="{DynamicResource Labels.CancelHint}"/>
           </Grid>
         </Grid>
         <DataTemplate.Triggers>
@@ -76,7 +77,7 @@
         <StackPanel Orientation="Horizontal">
             <Ellipse Fill="{Binding Tint}" Width="6" Height="6" Margin="0,0,7,0"/>
             <TextBlock Text="{Binding State}" Foreground="{Binding Tint}" FontSize="12" VerticalAlignment="Center"/>
-            <TextBlock Text="预发布" Foreground="#D4AF74" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center"
+            <TextBlock Text="{DynamicResource Labels.Prerelease}" Foreground="#D4AF74" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center"
                        Visibility="{Binding Preview,Converter={StaticResource Visible}}"/>
         </StackPanel>
     </DataTemplate>
@@ -132,18 +133,18 @@
                     <Grid Margin="0,17,0,20">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width=".88*"/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="本地版本" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{DynamicResource Labels.Local}" Style="{StaticResource Caption}"/>
                             <TextBlock Text="{Binding Local}" ToolTip="{Binding Local}" Style="{StaticResource Value}" Foreground="#CFD1DA"/>
                         </StackPanel>
                         <Border Grid.Column="1" BorderBrush="{StaticResource Stroke}" BorderThickness="1,0,0,0" Padding="20,0,4,0">
                             <StackPanel>
-                                <TextBlock Text="最新版本" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{DynamicResource Labels.Latest}" Style="{StaticResource Caption}"/>
                                 <TextBlock Text="{Binding Latest}" ToolTip="{Binding Latest}" Style="{StaticResource Value}"/>
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="2" BorderBrush="{StaticResource Stroke}" BorderThickness="1,0,0,0" Padding="20,0,0,0">
                             <StackPanel>
-                                <TextBlock Text="下载大小" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{DynamicResource Labels.Size}" Style="{StaticResource Caption}"/>
                                 <TextBlock Text="{Binding Size}" Style="{StaticResource Value}"/>
                             </StackPanel>
                         </Border>
@@ -166,11 +167,11 @@
                 </Button>
                 <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource Badge}" VerticalAlignment="Center" ToolTip="{Binding Detail}"/>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,6,0">
-                    <TextBlock Text="本地版本" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="{DynamicResource Labels.Local}" Style="{StaticResource Caption}"/>
                     <TextBlock Text="{Binding Local}" ToolTip="{Binding Local}" Style="{StaticResource Value}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,6,0">
-                    <TextBlock Text="最新版本" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="{DynamicResource Labels.Latest}" Style="{StaticResource Caption}"/>
                     <TextBlock Text="{Binding Latest}" ToolTip="{Binding Latest}" Style="{StaticResource Value}"/>
                 </StackPanel>
                 <Button Grid.Column="4" Style="{StaticResource LinkButton}" Click="Visit" ToolTip="{Binding Plugin.Repository.Url}" Content="{Binding Host}" Margin="0,0,8,0"/>
@@ -188,19 +189,23 @@
     <Border BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1">
         <DockPanel>
             <Border DockPanel.Dock="Left" BorderThickness="0,0,1,0" BorderBrush="{StaticResource Stroke}" Padding="21,0,22,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="AboutButton" Click="ShowAbout" Style="{StaticResource Plain}" Padding="0"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="{DynamicResource Labels.About}"
+                        AutomationProperties.Name="{DynamicResource Labels.About}">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Image Source="Assets/Aosp.ico" Width="27" Height="27" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock Text="AOSP" FontFamily="Segoe UI Black" FontSize="21" Foreground="#F8F9FF" Margin="10,-1,0,0">
                         <TextBlock.LayoutTransform><ScaleTransform ScaleX="1.15"/></TextBlock.LayoutTransform>
                     </TextBlock>
-                </StackPanel>
+                  </StackPanel>
+                </Button>
             </Border>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button Style="{StaticResource CaptionButton}" FontSize="17" Width="50" Content="&#xE713;" Click="Settings" ToolTip="设置" AutomationProperties.Name="设置"/>
+                <Button Style="{StaticResource CaptionButton}" FontSize="17" Width="50" Content="&#xE713;" Click="Settings" ToolTip="{DynamicResource Labels.Settings}" AutomationProperties.Name="{DynamicResource Labels.Settings}"/>
                 <Border Width="1" Background="{StaticResource Stroke}"/>
-                <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize" ToolTip="最小化到托盘" AutomationProperties.Name="最小化到托盘"/>
-                <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize" ToolTip="最大化" AutomationProperties.Name="最大化"/>
-                <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="HideWindow" ToolTip="关闭到托盘" AutomationProperties.Name="关闭到托盘"/>
+                <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize" ToolTip="{DynamicResource Labels.Minimize}" AutomationProperties.Name="{DynamicResource Labels.Minimize}"/>
+                <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize" ToolTip="{DynamicResource Labels.Maximize}" AutomationProperties.Name="{DynamicResource Labels.Maximize}"/>
+                <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="HideWindow" ToolTip="{DynamicResource Labels.Close}" AutomationProperties.Name="{DynamicResource Labels.Close}"/>
             </StackPanel>
             <TextBlock VerticalAlignment="Center" Text="ALLIANCE OF OPEN-SOURCE SOUND PLUGINS"
                        FontSize="12" FontFamily="{StaticResource Mono}" Foreground="{StaticResource Dim}" Margin="20,2,0,0">
@@ -213,26 +218,26 @@
             <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal">
-            <Button x:Name="All" Content="全部插件" Click="Filter"/>
-            <Button x:Name="Installed" Content="已安装" Click="Filter"/>
-            <Button x:Name="Updates" Content="可更新" Click="Filter"/>
-            <Button x:Name="RefreshButton" Content="&#xE72C;" Style="{StaticResource IconButton}" Margin="12,0,0,0" Click="Refresh" ToolTip="检查更新  (F5)" AutomationProperties.Name="检查更新"/>
+            <Button x:Name="All" Content="{DynamicResource Labels.All}" Click="Filter"/>
+            <Button x:Name="Installed" Content="{DynamicResource Labels.Installed}" Click="Filter"/>
+            <Button x:Name="Updates" Content="{DynamicResource Labels.Updates}" Click="Filter"/>
+            <Button x:Name="RefreshButton" Content="&#xE72C;" Style="{StaticResource IconButton}" Margin="12,0,0,0" Click="Refresh" ToolTip="{DynamicResource Labels.Refresh}" AutomationProperties.Name="{DynamicResource Labels.Check}"/>
         </StackPanel>
         <Grid Grid.Column="1" HorizontalAlignment="Right" Margin="14,0,12,0" MaxWidth="220">
-            <TextBox x:Name="Search" Width="205" Padding="35,0,30,0" VerticalAlignment="Center" TextChanged="SearchChanged" AutomationProperties.Name="搜索插件或作者"/>
+            <TextBox x:Name="Search" Width="205" Padding="35,0,30,0" VerticalAlignment="Center" TextChanged="SearchChanged" AutomationProperties.Name="{DynamicResource Labels.Search}"/>
             <TextBlock Text="&#xE721;" IsHitTestVisible="False" Style="{StaticResource Symbol}" Margin="12,0,0,0" FontSize="14" Foreground="{StaticResource Dim}"/>
-            <TextBlock x:Name="Placeholder" Text="搜索插件或作者" Foreground="#8A8E99" Margin="35,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
-            <Button x:Name="ClearSearch" Style="{StaticResource Plain}" FontFamily="{StaticResource Symbols}" Content="&#xE711;" FontSize="12" HorizontalAlignment="Right" Width="28" Click="Clear" ToolTip="清除搜索" Visibility="Collapsed"/>
+            <TextBlock x:Name="Placeholder" Text="{DynamicResource Labels.Search}" Foreground="#8A8E99" Margin="35,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
+            <Button x:Name="ClearSearch" Style="{StaticResource Plain}" FontFamily="{StaticResource Symbols}" Content="&#xE711;" FontSize="12" HorizontalAlignment="Right" Width="28" Click="Clear" ToolTip="{DynamicResource Labels.Clear}" Visibility="Collapsed"/>
         </Grid>
         <StackPanel Grid.Column="2" Orientation="Horizontal">
-            <Button x:Name="Cards" Style="{StaticResource IconButton}" Click="SwitchView" ToolTip="卡片视图" AutomationProperties.Name="卡片视图">
+            <Button x:Name="Cards" Style="{StaticResource IconButton}" Click="SwitchView" ToolTip="{DynamicResource Labels.Cards}" AutomationProperties.Name="{DynamicResource Labels.Cards}">
                 <Path Data="M0,0 H6 V6 H0 Z M8,0 H14 V6 H8 Z M0,8 H6 V14 H0 Z M8,8 H14 V14 H8 Z" Fill="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"/>
             </Button>
-            <Button x:Name="Rows" Style="{StaticResource IconButton}" Click="SwitchView" ToolTip="列表视图" AutomationProperties.Name="列表视图" Content="&#xE8FD;"/>
+            <Button x:Name="Rows" Style="{StaticResource IconButton}" Click="SwitchView" ToolTip="{DynamicResource Labels.Rows}" AutomationProperties.Name="{DynamicResource Labels.Rows}" Content="&#xE8FD;"/>
             <Button Style="{StaticResource Accent}" Click="Add" Margin="14,0,0,0" Padding="15,0">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Symbol}" Text="&#xE710;" FontSize="13" Margin="0,0,8,0"/>
-                    <TextBlock Text="添加订阅"/>
+                    <TextBlock Text="{DynamicResource Labels.Subscribe}"/>
                 </StackPanel>
             </Button>
         </StackPanel>
@@ -253,18 +258,18 @@
     </Grid>
     <Border Grid.Row="3" Margin="22,0" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Stroke}">
         <DockPanel>
-            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="Settings" Foreground="{StaticResource Link}" Content="更改路径"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="Settings" Foreground="{StaticResource Link}" Content="{DynamicResource Labels.ChangePaths}"/>
             <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource Symbol}" FontSize="16" Foreground="#B1B6C1"/>
-            <TextBlock DockPanel.Dock="Left" Text="VST3 安装目录" Margin="10,0,16,0" VerticalAlignment="Center"/>
+            <TextBlock DockPanel.Dock="Left" x:Name="FormatLabel" Text="{DynamicResource Labels.VstFolder}" Margin="10,0,16,0" VerticalAlignment="Center"/>
             <TextBlock x:Name="PathText" Style="{StaticResource Caption}" FontSize="13" FontFamily="{StaticResource Mono}"/>
         </DockPanel>
     </Border>
     <Border Grid.Row="4" Background="#131418" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0" Padding="22,0">
         <DockPanel>
-            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" x:Name="JsonLink" FontSize="12" Height="27" Click="EditJson" ToolTip="在记事本中编辑订阅文件">
+            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" x:Name="JsonLink" FontSize="12" Height="27" Click="EditJson" ToolTip="{DynamicResource Labels.EditHint}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE943;" Style="{StaticResource Symbol}" FontSize="14" Margin="0,0,7,0"/>
-                    <TextBlock Text="编辑 JSON"/>
+                    <TextBlock Text="{DynamicResource Labels.EditJson}"/>
                 </StackPanel>
             </Button>
             <Button x:Name="ErrorDetails" DockPanel.Dock="Right" FontSize="12" Height="27" Margin="0,0,14,0"
@@ -280,30 +285,29 @@
                 <Border BorderBrush="{StaticResource Blue}" BorderThickness="0,2,0,0" Padding="22,0,10,0" Background="#192232">
                     <Grid Height="53">
                         <TextBlock x:Name="DialogTitle" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Button Style="{StaticResource CaptionButton}" Height="34" Width="34" HorizontalAlignment="Right" Click="Dismiss" Content="&#xE8BB;" ToolTip="取消"/>
+                        <Button Style="{StaticResource CaptionButton}" Height="34" Width="34" HorizontalAlignment="Right" Click="Dismiss" Content="&#xE8BB;" ToolTip="{DynamicResource Labels.Cancel}"/>
                     </Grid>
                 </Border>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="DialogScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="22,18,22,18">
                     <StackPanel x:Name="AddPanel">
-                        <TextBlock Text="Git 仓库地址" Margin="0,0,0,9"/>
-                        <TextBox x:Name="RepoBox" AutomationProperties.Name="Git 仓库地址"/>
-                        <TextBlock Text="支持 GitHub、GitLab.com 和 Codeberg 公开仓库。" Style="{StaticResource Caption}" Margin="0,10,0,0"/>
-                        <TextBlock Text="例如 https://github.com/hachysu/iriscope 或 hachysu/iriscope" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                        <TextBlock Text="{DynamicResource Labels.Repository}" Margin="0,0,0,9"/>
+                        <TextBox x:Name="RepoBox" AutomationProperties.Name="{DynamicResource Labels.Repository}"/>
+                        <TextBlock Text="{DynamicResource Labels.SupportedHosts}" Style="{StaticResource Caption}" Margin="0,10,0,0"/>
+                        <TextBlock Text="{DynamicResource Labels.Example}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
                     </StackPanel>
                     <StackPanel x:Name="SettingsPanel">
-                        <DockPanel Margin="0,0,0,9">
-                            <Button DockPanel.Dock="Right" Click="ResetDirectory" Style="{StaticResource Plain}" Height="24" Content="恢复默认" Foreground="{StaticResource Link}"/>
-                            <TextBlock VerticalAlignment="Center" Text="VST3 安装目录"/>
+                        <DockPanel Margin="0,0,0,12">
+                            <ComboBox x:Name="LanguageBox" DockPanel.Dock="Right" Width="150" Height="30"
+                                      Foreground="Black" AutomationProperties.Name="语言 / Language"/>
+                            <TextBlock Text="语言 / Language" VerticalAlignment="Center"/>
                         </DockPanel>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="浏览…" Click="Browse" Margin="8,0,0,0"/>
-                            <TextBox x:Name="DirectoryBox" AutomationProperties.Name="安装目录"/>
-                        </DockPanel>
-                        <TextBlock Margin="0,8,0,0" Text="更改后将检测新目录，原有插件不会自动移动。" Style="{StaticResource Caption}"/>
+                        <TextBlock Text="{DynamicResource Labels.FolderHint}"
+                                   TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+                        <StackPanel x:Name="FormatRows"/>
                         <Separator Margin="0,17,0,17" Background="{StaticResource Stroke}"/>
-                        <CheckBox x:Name="StartAtLogin" Content="开机自启动并在系统托盘运行"/>
-                        <TextBlock Text="打开窗口时立即检查，前台每分钟、托盘每小时检查一次。" Margin="0,10,0,0" Style="{StaticResource Caption}"/>
+                        <CheckBox x:Name="StartAtLogin" Content="{DynamicResource Labels.Login}"/>
+                        <TextBlock Text="{DynamicResource Labels.Interval}" Margin="0,10,0,0" Style="{StaticResource Caption}"/>
                         <TextBlock x:Name="DownloadsHint" Margin="0,5,0,0" Style="{StaticResource Caption}"/>
                     </StackPanel>
                     <TextBlock x:Name="Message" TextWrapping="Wrap" FontSize="14" LineHeight="23"/>
@@ -312,9 +316,9 @@
                 </ScrollViewer>
                 <Border Grid.Row="2" Padding="18,13,22,14" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Stroke}">
                     <Grid>
-                        <Button HorizontalAlignment="Left" x:Name="ExitButton" Style="{StaticResource Plain}" Click="Exit" Content="退出 AOSP"/>
+                        <Button HorizontalAlignment="Left" x:Name="ExitButton" Style="{StaticResource Plain}" Click="Exit" Content="{DynamicResource Labels.Quit}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="取消" x:Name="CancelButton" Width="78" Click="Dismiss" Margin="0,0,10,0"/>
+                            <Button Content="{DynamicResource Labels.Cancel}" x:Name="CancelButton" Width="78" Click="Dismiss" Margin="0,0,10,0"/>
                             <Button x:Name="AcceptButton" Click="Accept" MinWidth="92" Style="{StaticResource Accent}" IsDefault="True"/>
                         </StackPanel>
                     </Grid>

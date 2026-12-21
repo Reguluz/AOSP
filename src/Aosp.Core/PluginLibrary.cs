@@ -18,9 +18,16 @@ public sealed class PluginStatus(Repository repository)
 }
 
 // Called on the application's dispatcher. Only downloads and file inspection run on workers.
-public sealed class PluginLibrary(LibraryStore store, Func<Repository, CancellationToken, Task<PluginRelease>> lookup)
+public sealed class PluginLibrary(LibraryStore store,
+    Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup)
 {
+    public PluginLibrary(LibraryStore store, Func<Repository, CancellationToken, Task<PluginRelease>> lookup)
+        : this(store, (_, repo, token) => lookup(repo, token)) { }
+
     public IReadOnlyList<PluginStatus> Plugins { get; private set; } = [];
+    public IReadOnlyList<InstallTarget> Targets { get; private set; } = [];
+    public string FormatSummary => string.Join(" · ", Targets.GroupBy(t => t.Format).Select(g => $"{g.Key} × {g.Count()}"));
+    public PluginFormat Format { get; private set; }
     public string Directory { get; private set; } = "";
     public bool Checking { get; private set; }
     public DateTime? LastCheck { get; private set; }
@@ -70,17 +77,19 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                 try
                 {
                     var repos = store.LoadSubscriptions();
-                    var directory = store.InstallDirectory;
+                    var targets = store.Targets();
                     var previous = Plugins.ToDictionary(p => p.Repository.Key, StringComparer.OrdinalIgnoreCase);
                     Plugins = repos.Select(repo => previous.GetValueOrDefault(repo.Key) ?? new PluginStatus(repo)).ToList();
-                    if (!string.Equals(Directory, directory, StringComparison.OrdinalIgnoreCase))
+                    if (!Targets.SequenceEqual(targets))
                         foreach (var plugin in Plugins)
                         {
                             plugin.LocalVersion = null;
                             plugin.Release = null;
                             plugin.Error = null;
                         }
-                    Directory = directory;
+                    Targets = targets;
+                    Format = targets[0].Format;
+                    Directory = targets[0].Directory;
                     ConfigurationError = null;
                 }
                 catch (Exception ex)
@@ -95,13 +104,21 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                     if (checkAgain || token.IsCancellationRequested) break;
                     try
                     {
-                        plugin.Release = await lookup(plugin.Repository, current.Token);
+                        var snapshot = await lookup(Format, plugin.Repository, current.Token);
+                        var destinations = Targets.Select(target => new InstallDestination(target,
+                            snapshot.Available != null ? snapshot.Available[target.Format] :
+                            snapshot.Asset?.Format == target.Format ? snapshot.Asset : null)).ToArray();
+                        plugin.Release = snapshot with
+                        {
+                            Asset = destinations.FirstOrDefault(d => d.Asset != null)?.Asset,
+                            Destinations = destinations
+                        };
                         plugin.Error = null;
                     }
                     catch (OperationCanceledException) when (current.IsCancellationRequested) { break; }
                     catch (Exception ex)
                     {
-                        plugin.Error = ex is OperationCanceledException ? "连接超时，请稍后再试。" : ex.Message;
+                        plugin.Error = ex is OperationCanceledException ? Labels.ConnectionTimeout : ex.Message;
                     }
 
                     if (current.IsCancellationRequested) break;
@@ -111,8 +128,7 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                         {
                             var release = plugin.Release;
                             var revision = installRevision;
-                            var version = await Task.Run(() => store.GetLocalVersion(plugin.Repository, Directory,
-                                release?.Asset?.Name, release?.Asset?.Digest, release?.Version));
+                            var version = await Task.Run(() => LocalVersion(plugin.Repository, release));
                             if (plugin != Installing && revision == installRevision) plugin.LocalVersion = version;
                         }
                         catch (Exception ex) { plugin.Error = ex.Message; }
@@ -152,19 +168,40 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
         return true;
     }
 
+    private string? LocalVersion(Repository repo, PluginRelease? release)
+    {
+        var versions = new List<string?>();
+        foreach (var target in Targets)
+        {
+            var asset = release?.Destinations.FirstOrDefault(d => d.Target == target)?.Asset;
+            if (release?.Asset != null && asset == null) continue;
+            versions.Add(store.GetLocalVersion(repo, target.Directory, asset?.Name, asset?.Digest,
+                release?.Version, target.Format));
+        }
+        if (versions.All(v => v == null)) return null;
+        return versions.Distinct().Count() == 1 ? versions[0] : Labels.Partial;
+    }
+
+    private static bool SameDestination(InstallDestination current, InstallDestination approved)
+    {
+        if (current.Target != approved.Target) return false;
+        if (current.Asset == approved.Asset) return true;
+        // GitHub's public fallback sometimes omits the byte count.
+        return current.Asset is { } asset && approved.Asset is { Digest.Length: > 0 } old &&
+            (asset.Size == 0 || old.Size == 0) && asset with { Size = old.Size } == old;
+    }
+
     private void ValidateInstall(PluginStatus plugin, PluginRelease release, string directory)
     {
         var latest = plugin.Release;
-        // The public GitHub fallback omits the byte count. Only tolerate that change
-        // when the download and its published digest are otherwise identical.
-        if (latest?.Asset is { } current && release.Asset is { Digest.Length: > 0 } approved &&
-            (current.Size == 0 || approved.Size == 0))
-            latest = latest with { Asset = current with { Size = approved.Size } };
-        if (!Plugins.Contains(plugin) || plugin.Error != null || latest != release ||
+        if (!Plugins.Contains(plugin) || plugin.Error != null || latest == null ||
+            latest.Version != release.Version || latest.Url != release.Url || latest.Prerelease != release.Prerelease ||
+            latest.Destinations.Count != release.Destinations.Count ||
+            !latest.Destinations.Zip(release.Destinations, SameDestination).All(match => match) ||
             directory != Directory || release.Asset == null || ConfigurationError != null || checkAgain ||
-            store.InstallDirectory != directory || !store.LoadSubscriptions().Any(r =>
-                string.Equals(r.Key, plugin.Repository.Key, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("订阅、版本或安装位置已变化，请重新检查后再试。");
+            !store.Targets().SequenceEqual(release.Destinations.Select(d => d.Target)) ||
+            !store.LoadSubscriptions().Any(r => string.Equals(r.Key, plugin.Repository.Key, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException(Labels.Stale);
     }
 
     public async Task<string[]> InstallAsync(PluginInstaller installer, PluginStatus plugin,
@@ -175,7 +212,7 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
         bool SameRepo(InstallJob item) => string.Equals(item.Plugin.Repository.Key, plugin.Repository.Key,
             StringComparison.OrdinalIgnoreCase);
         if ((active != null && SameRepo(active)) || waiting.Any(SameRepo))
-            throw new InvalidOperationException("此插件已有安装任务。");
+            throw new InvalidOperationException(Labels.DuplicateJob);
 
         using var cancellation = new CancellationTokenSource();
         var job = new InstallJob(plugin, cancellation);
@@ -193,38 +230,58 @@ public sealed class PluginLibrary(LibraryStore store, Func<Repository, Cancellat
                 ValidateInstall(plugin, release, directory);
             }
 
-            // Time spent waiting for other downloads does not count towards this transfer.
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, cancellation.Token);
-            deadline.CancelAfter(TimeSpan.FromMinutes(15));
-            var progress = new Progress<double>(fraction =>
+            var packages = release.Destinations.Where(d => d.Asset != null)
+                .GroupBy(d => (d.Asset!.Url, d.Asset.Name, d.Asset.Size, d.Asset.Digest))
+                .ToArray();
+            var installed = new List<string>();
+            var failures = new List<string>();
+            for (int i = 0; i < packages.Length; i++)
             {
-                var next = Math.Clamp((int)Math.Round(fraction * 100), 0, 99);
-                // Late progress from a canceled job must not reach a retry of the same plug-in.
-                if (active != job || cancellation.IsCancellationRequested || next <= Percent) return;
-                Percent = next;
-                Changed?.Invoke();
-            });
-            string[] names;
-            try
-            {
-                names = await Task.Run(() => installer.InstallAsync(release.Asset!, directory, progress, deadline.Token),
-                    deadline.Token);
+                var package = packages[i];
+                var targets = package.Select(d => d.Target).ToArray();
+                int index = i;
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, cancellation.Token);
+                deadline.Token.ThrowIfCancellationRequested();
+                deadline.CancelAfter(TimeSpan.FromMinutes(15));
+                var progress = new Progress<double>(fraction =>
+                {
+                    int next = Math.Clamp((int)Math.Round((index + fraction) * 100 / packages.Length), 0, 99);
+                    if (active != job || cancellation.IsCancellationRequested || next <= Percent) return;
+                    Percent = next;
+                    Changed?.Invoke();
+                });
+                try
+                {
+                    var names = await Task.Run(() => installer.InstallTargetsAsync(package.First().Asset!,
+                        targets, progress, deadline.Token, (target, files) =>
+                        {
+                            // Record each completed rename even if another destination fails or is cancelled.
+                            store.RecordInstall(plugin.Repository, release.Version, target.Directory, files, target.Format);
+                        }), deadline.Token);
+                    installed.AddRange(names);
+                }
+                catch (OperationCanceledException ex) when (!token.IsCancellationRequested && !cancellation.IsCancellationRequested
+                    && (deadline.IsCancellationRequested || ex.InnerException is TimeoutException))
+                {
+                    throw new TimeoutException(Labels.Timeout, ex);
+                }
+                catch (Exception ex) when (packages.Length > 1 && ex is not OperationCanceledException)
+                {
+                    failures.Add($"{package.Key.Name} — {ex.Message}");
+                }
+                finally { installRevision++; }
             }
-            catch (OperationCanceledException ex) when (!token.IsCancellationRequested && !cancellation.IsCancellationRequested
-                && (deadline.IsCancellationRequested || ex.InnerException is TimeoutException))
-            {
-                throw new TimeoutException("下载或安装超时，请检查网络后重试。", ex);
-            }
-
-            // A commit that has already completed must be recorded even if Cancel was clicked concurrently.
-            installRevision++;
-            if (Directory == directory) plugin.LocalVersion = release.Version;
-            try { store.RecordInstall(plugin.Repository, release.Version, directory, names); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                throw new IOException($"插件已安装，但无法保存版本记录。{ex.Message}", ex);
-            }
-            return names;
+            if (failures.Count != 0)
+                throw new IOException(Labels.PartialFailed + string.Join("\n", failures));
+            plugin.LocalVersion = release.Version;
+            return installed.ToArray();
+        }
+        catch when (active == job && release.Destinations.Count > 1)
+        {
+            // Earlier destinations may have committed before a later failure or cancellation.
+            try { plugin.LocalVersion = await Task.Run(() => LocalVersion(plugin.Repository, release)); }
+            catch (Exception ex) { plugin.Error = ex.Message; }
+            throw;
         }
         finally
         {

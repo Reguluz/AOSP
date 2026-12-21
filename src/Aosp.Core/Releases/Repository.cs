@@ -11,7 +11,7 @@ public sealed record Repository(string Owner, string Name, string Host = "github
     {
         string value = input?.Trim() ?? "";
         string host = "github.com";
-        const string message = "请输入 GitHub、GitLab.com 或 Codeberg 的仓库地址，或使用「作者/仓库名」格式订阅 GitHub。";
+        string message = Labels.InvalidRepo;
         bool web = value.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         if (web || value.StartsWith("git@", StringComparison.OrdinalIgnoreCase))
         {

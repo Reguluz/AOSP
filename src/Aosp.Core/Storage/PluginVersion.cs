@@ -15,17 +15,29 @@ internal static class PluginVersion
         "Yinyang Compressor.vst3", "Zao Drive.vst3"
     ];
 
-    public static string[] Candidates(Repository repo, string directory, string? assetName)
+    public static string[] Candidates(Repository repo, string directory, string? assetName, PluginFormat format)
     {
-        if (repo.Key.Equals("javelinmaxx/Multi-Compressor", StringComparison.OrdinalIgnoreCase))
+        if (format == PluginFormat.VST3 && repo.Key.Equals("javelinmaxx/Multi-Compressor", StringComparison.OrdinalIgnoreCase))
             return JSonic;
 
-        if (assetName != null && LibraryStore.IsPluginName(assetName) && FindBinary(directory, assetName) != null)
+        if (assetName != null && format.Matches(assetName) && LibraryStore.IsPluginName(assetName) && FindBinary(directory, assetName) != null)
             return [assetName];
-        var name = LibraryStore.IsPluginName(repo.Name) ? repo.Name : repo.Name + ".vst3";
+        var name = format.Matches(repo.Name) ? repo.Name : repo.Name + format.Extension();
         if (!LibraryStore.IsPluginName(name)) return [];
         if (FindBinary(directory, name) != null) return [name];
-        return [name.Replace('-', ' ').Replace('_', ' ')];
+        var spaced = name.Replace('-', ' ').Replace('_', ' ');
+        if (!OperatingSystem.IsWindows() && Directory.Exists(directory))
+        {
+            // Repository names often differ in case from the installed product.
+            foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+            {
+                var candidate = Path.GetFileName(path);
+                if ((candidate.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+                     candidate.Equals(spaced, StringComparison.OrdinalIgnoreCase)) &&
+                    FindBinary(directory, candidate) != null) return [candidate];
+            }
+        }
+        return [spaced];
     }
 
     public static FileInfo? FindBinary(string directory, string name)
@@ -33,8 +45,12 @@ internal static class PluginVersion
         var path = Path.Combine(directory, name);
         var file = new FileInfo(path);
         if (file.Exists) return file;
-        var bundle = new FileInfo(Path.Combine(path, "Contents", "x86_64-win", name));
-        return bundle.Exists ? bundle : null;
+        var bundle = new FileInfo(Path.Combine(directory, NativePlugin.BinaryPath(name)));
+        if (bundle.Exists) return bundle;
+        // The executable in a macOS bundle may differ from its display name.
+        if (!OperatingSystem.IsMacOS() || !Directory.Exists(bundle.DirectoryName)) return null;
+        var modules = bundle.Directory!.EnumerateFiles().Take(2).ToArray();
+        return modules.Length == 1 ? modules[0] : null;
     }
 
     public static bool MatchesDigest(FileInfo file, string? digest)
@@ -69,7 +85,7 @@ internal static class PluginVersion
         {
             // A running DAW can hold the binary open.
         }
-        return "未知";
+        return Labels.Unknown;
     }
 
     private static string? ReadModule(string path)
