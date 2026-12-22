@@ -8,31 +8,8 @@ public static class AppUpdateTests
     public static async Task RunAsync()
     {
         VersionComparisons();
-        NativePackages();
         await CheckerBehaviorAsync();
         await ReleaseAssetSelectionAsync();
-    }
-
-    private static void NativePackages()
-    {
-        var targets = new[]
-        {
-            (ReleasePlatform.Win, false, "win-x64.zip"),
-            (ReleasePlatform.Mac, true, "macos-arm64.zip"),
-            (ReleasePlatform.Mac, false, "macos-x64.zip"),
-            (ReleasePlatform.Linux, true, "linux-arm64.tar.gz"),
-            (ReleasePlatform.Linux, false, "linux-x64.tar.gz")
-        };
-        var assets = targets.Select(t => new ReleaseAsset("AOSP-v1.2.3-" + t.Item3, "https://github.com/" + t.Item3, 1, null)).ToArray();
-        foreach (var (os, arm, suffix) in targets)
-        {
-            var package = AppUpdateChecker.SelectPackage(assets, "v1.2.3", os, arm);
-            Check(package != null && package.Name == "AOSP-v1.2.3-" + suffix, "Match app archive for " + suffix);
-            var release = new PluginRelease("v1.2.3", "https://github.com/Reguluz/AOSP/releases/tag/v1.2.3", false, package, null);
-            Check(release.AppUpdateUrl(true) == package!.Url && release.AppUpdateUrl(false) == release.Url, "Automatic or manual download");
-            Check((release with { Asset = null }).AppUpdateUrl(true) == release.Url, "Absent archive opens release page");
-            Check(AppUpdateChecker.SelectPackage(assets, "v1.2.4", os, arm) == null, "Ignore mismatched version");
-        }
     }
 
     private static void VersionComparisons()
@@ -123,22 +100,44 @@ public static class AppUpdateTests
             [
               {"tag_name":"v1.2.0","draft":false,"prerelease":false,"assets":[
                 {"name":"SHA256SUMS.txt","size":90},
+                {"name":"AOSP-v1.1.0-linux-x64.tar.gz","size":1},
+                {"name":"AOSP-v1.2.0-linux-x64.zip","size":2},
+                {"name":"AOSP-v1.2.0-linux-arm64.tar.gz","size":31000000},
+                {"name":"AOSP-v1.2.0-linux-x64.tar.gz","size":32000000},
+                {"name":"AOSP-v1.2.0-macos-x64.zip","size":33000000},
+                {"name":"AOSP-v1.2.0-macos-arm64.zip","size":34000000},
                 {"name":"AOSP-v1.2.0-win-x64.zip","size":30000000,"digest":"sha256:abc"}
               ]}
             ]
             """));
-        var client = new ReleaseClient(http);
-        var checker = new AppUpdateChecker("1.1.0", client.GetLatestAsync);
-        await checker.CheckAsync(default);
-        Check(checker.HasUpdate &&
-            checker.LatestRelease is
-            {
-                Version: "v1.2.0",
-                Url: "https://github.com/Reguluz/AOSP/releases/tag/v1.2.0"
-            }, "Detect AOSP release");
-        if (OperatingSystem.IsWindows())
-            Check(checker.LatestRelease?.Asset is { Name: "AOSP-v1.2.0-win-x64.zip", Size: 30000000 },
-                "Select AOSP Windows x64 zip release asset");
+        foreach (var (rid, suffix, size) in new[]
+        {
+            ("win-x64", "win-x64.zip", 30000000),
+            ("linux-arm64", "linux-arm64.tar.gz", 31000000),
+            ("linux-x64", "linux-x64.tar.gz", 32000000),
+            ("osx-x64", "macos-x64.zip", 33000000),
+            ("osx-arm64", "macos-arm64.zip", 34000000)
+        })
+        {
+            var client = ReleaseClient.ForAppUpdates(http, rid);
+            var checker = new AppUpdateChecker("1.1.0", client.GetLatestAsync);
+            await checker.CheckAsync(default);
+            string name = $"AOSP-v1.2.0-{suffix}";
+            Check(checker.HasUpdate && checker.LatestRelease?.Asset is { } asset &&
+                asset.Name == name && asset.Size == size &&
+                asset.Url == $"https://github.com/Reguluz/AOSP/releases/download/v1.2.0/{name}",
+                $"Select AOSP update for {rid}");
+            var release = checker.LatestRelease!;
+            Check(release.AppUpdateUrl(true) == release.Asset!.Url && release.AppUpdateUrl(false) == release.Url,
+                $"Automatic or manual download for {rid}");
+            Check((release with { Asset = null }).AppUpdateUrl(true) == release.Url, "Absent archive opens release page");
+        }
+        var unsupported = ReleaseClient.ForAppUpdates(http, "linux-arm");
+        var fallback = new AppUpdateChecker("1.1.0", unsupported.GetLatestAsync);
+        await fallback.CheckAsync(default);
+        Check(fallback.HasUpdate && fallback.LatestRelease is
+            { Asset: null, Url: "https://github.com/Reguluz/AOSP/releases/tag/v1.2.0" },
+            "Keep release page when no compatible package exists");
     }
 
     private sealed class SingleReply(string body) : HttpMessageHandler

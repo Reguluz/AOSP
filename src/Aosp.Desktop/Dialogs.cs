@@ -15,6 +15,15 @@ public sealed partial class LibraryWindow
     private IInputElement? previous;
     private Action? updateSection;
 
+    private static StackPanel DialogText(string text)
+    {
+        // Blank lines inside a wrapped Avalonia TextBlock can exhaust memory during layout.
+        var body = new StackPanel { Spacing = 14 };
+        foreach (var paragraph in text.ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
+            body.Children.Add(Text(paragraph, 14, wrap: true));
+        return body;
+    }
+
     private void Dialog(string title, Control body, string accept, Action? confirm = null, bool preferences = false)
     {
         if (overlay != null) return;
@@ -74,7 +83,7 @@ public sealed partial class LibraryWindow
         previous = null;
     }
 
-    private void Info(string title, string text) => Dialog(title, Text(text, 14, wrap: true), Labels.Ok);
+    private void Info(string title, string text) => Dialog(title, DialogText(text), Labels.Ok);
 
     private void Subscribe()
     {
@@ -137,7 +146,7 @@ public sealed partial class LibraryWindow
             ? Labels.AppUpdatePackage(asset.Name, asset.Size > 0 ? $"  ·  {asset.Size / 1048576d:0.#} MB" : "") : "";
         var prompt = Labels.AppUpdatePrompt(appUpdate.CurrentVersion, release.Version,
             release.Prerelease ? $"  ({Labels.Prerelease})" : "", package);
-        Dialog(Labels.AppUpdateTitle, Text(prompt, 14, wrap: true), release.AppUpdateAction(library.AutoDownload),
+        Dialog(Labels.AppUpdateTitle, DialogText(prompt), release.AppUpdateAction(library.AutoDownload),
             () => Open(release.AppUpdateUrl(library.AutoDownload)));
     }
 
@@ -175,7 +184,7 @@ public sealed partial class LibraryWindow
         {
             Spacing = 16,
             Children =
-            { VersionSection(false), Text(Labels.Introduction,14,Link,true), Text(ProjectAgreement.Text,14,wrap:true) }
+            { VersionSection(false), Text(Labels.Introduction,14,Link,true), DialogText(ProjectAgreement.Text) }
         };
         Dialog(Labels.About, body, Labels.Ok);
     }

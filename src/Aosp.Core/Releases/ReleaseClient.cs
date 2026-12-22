@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -29,9 +30,26 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
     private DateTimeOffset apiRetryAt;
     private (string Tag, ApiAsset[] Assets, DateTimeOffset Fetched)? suite;
 
+    private string? AppPackageSuffix { get; init; }
+
+    // Keep app packages out of plugin scoring and use a separate release cache.
+    public static ReleaseClient ForAppUpdates(HttpClient http, string? runtimeIdentifier = null) =>
+        new(http)
+        {
+            AppPackageSuffix = (runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier) switch
+            {
+                "win-x64" => "win-x64.zip",
+                "osx-x64" => "macos-x64.zip",
+                "osx-arm64" => "macos-arm64.zip",
+                "linux-x64" => "linux-x64.tar.gz",
+                "linux-arm64" => "linux-arm64.tar.gz",
+                _ => ""
+            }
+        };
+
     public async Task<PluginRelease> GetLatestAsync(Repository repo, CancellationToken cancellationToken)
     {
-        format.RequireSupported();
+        if (AppPackageSuffix == null) format.RequireSupported();
         try
         {
             var snapshot = repo.Host switch
@@ -238,11 +256,24 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
     {
         if (string.IsNullOrWhiteSpace(tag)) throw new JsonException();
         string encodedTag = Uri.EscapeDataString(tag);
+        string page = repo.Host == "gitlab.com" ? $"{repo.Url}/-/releases/{encodedTag}" : $"{repo.Url}/releases/tag/{encodedTag}";
+        string? icon = repo.Host == "github.com" ? $"https://github.com/{repo.Owner}.png?size=96" : null;
+        ReleaseAsset Attachment(ApiAsset asset) => new(asset.Name,
+            asset.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(asset.Name)}",
+            asset.Size, asset.Digest);
+
+        if (AppPackageSuffix is { } suffix)
+        {
+            string expected = $"AOSP-v{tag.TrimStart('v', 'V')}-{suffix}";
+            var package = suffix.Length == 0 ? null : assets.FirstOrDefault(a =>
+                expected.Equals(a.Name, StringComparison.OrdinalIgnoreCase));
+            var update = new PluginRelease(tag, page, prerelease, package == null ? null : Attachment(package), icon);
+            return new Snapshot(update, firstTag, etag, DateTimeOffset.UtcNow);
+        }
+
         var hint = ReleasePackage.DescriptionHint(description);
         var packages = assets.Where(a => ReleasePackage.IsPackage(a.Name))
-            .Select(a => new ReleasePackage(new ReleaseAsset(a.Name,
-                a.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(a.Name)}",
-                a.Size, a.Digest), hint, a.Label)).ToArray();
+            .Select(a => new ReleasePackage(Attachment(a), hint, a.Label)).ToArray();
         var platforms = packages.Aggregate(ReleasePlatform.Unknown, (result, package) => result | package.Platforms);
         // All selected formats must come from one release snapshot.
         ReleaseAsset? SelectAsset(PluginFormat target, bool manual = false)
@@ -252,11 +283,7 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
             return best == null ? null : best with { Format = target };
         }
         var available = PluginFormats.Supported.ToDictionary(f => f, f => SelectAsset(f));
-        string page = repo.Host == "gitlab.com" ? $"{repo.Url}/-/releases/{encodedTag}" : $"{repo.Url}/releases/tag/{encodedTag}";
-        string? icon = repo.Host == "github.com" ? $"https://github.com/{repo.Owner}.png?size=96" : null;
-        var asset = repo == AppUpdateChecker.DefaultRepository
-            ? AppUpdateChecker.SelectPackage(packages.Select(p => p.Asset), tag, ReleasePackage.Current, ReleasePackage.Arm)
-            : available[format];
+        var asset = available[format];
         var release = new PluginRelease(tag, page, prerelease, asset, icon)
         {
             Available = available,

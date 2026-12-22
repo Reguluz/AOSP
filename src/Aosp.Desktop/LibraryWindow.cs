@@ -66,7 +66,7 @@ public sealed partial class LibraryWindow : Window
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"AOSP/{CurrentVersion}");
         var clients = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
         library = new PluginLibrary(store, (format, repo, token) => clients[format].GetLatestAsync(repo, token));
-        appUpdate = new AppUpdateChecker(currentVersion ?? CurrentVersion, (repo, token) => clients[PluginFormat.VST3].GetLatestAsync(repo, token));
+        appUpdate = new AppUpdateChecker(currentVersion ?? CurrentVersion, ReleaseClient.ForAppUpdates(http).GetLatestAsync);
         installer = new PluginInstaller(http);
 
         using var icon = typeof(LibraryWindow).Assembly.GetManifestResourceStream("Aosp.Desktop.Aosp.png")!;

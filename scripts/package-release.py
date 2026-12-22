@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import io
 import os
+import re
 import shutil
 import stat
 import struct
@@ -152,6 +153,7 @@ def package_windows(version: str, staging_root: Path, output_dir: Path) -> Path:
     run([
         "dotnet", "publish", str(WPF_PROJECT),
         "-c", "Release",
+        f"-p:Version={version}",
         "-r", "win-x64",
         "--self-contained", "true",
         "-p:PublishSingleFile=true",
@@ -186,6 +188,7 @@ def package_macos(target: str, rid: str, version: str, icns_bytes: bytes, stagin
     run([
         "dotnet", "publish", str(DESKTOP_PROJECT),
         "-c", "Release",
+        f"-p:Version={version}",
         "-r", rid,
         "--self-contained", "true",
         # Keep managed assemblies inside the signed host. Only native Mach-O
@@ -260,6 +263,7 @@ def package_linux(target: str, rid: str, version: str, png_bytes: bytes, staging
     run([
         "dotnet", "publish", str(DESKTOP_PROJECT),
         "-c", "Release",
+        f"-p:Version={version}",
         "-r", rid,
         "--self-contained", "true",
         "-p:PublishSingleFile=true",
@@ -346,6 +350,8 @@ def main() -> int:
     args = parser.parse_args()
 
     version = (args.version or read_version()).lstrip("vV")
+    if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){1,3}(?:-[0-9A-Za-z.-]+)?(?:[+][0-9A-Za-z.-]+)?", version):
+        parser.error("Expected a numeric version with optional prerelease and build metadata")
     targets = list(ALL_TARGETS) if "all" in args.targets else args.targets
     output_dir = (args.output or (ROOT / ".artifacts" / f"release-{version}")).resolve()
     staging_root = output_dir / "_staging"

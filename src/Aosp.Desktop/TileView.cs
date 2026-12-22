@@ -156,7 +156,7 @@ public sealed partial class LibraryWindow
             .Select(d => $"{d.Target.Format} · {d.Asset!.Name} → {d.Target.Directory}"));
         var prompt = Labels.ReleaseTitle(plugin.Repository.Key, release.Version, release.Prerelease ? $"  ({Labels.Prerelease})" : "") +
             Labels.InstallPrompt(release.FormatSummary, targets);
-        Dialog(action + " " + tile.Name, Text(prompt, 14, wrap: true), library.HasPendingInstalls ? Labels.Enqueue : Labels.Confirm + action,
+        Dialog(action + " " + tile.Name, DialogText(prompt), library.HasPendingInstalls ? Labels.Enqueue : Labels.Confirm + action,
             () => _ = Install(tile, release, directory));
     }
 
