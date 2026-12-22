@@ -19,7 +19,7 @@ permissions:
 
 env:
   ARTIFACT_PREFIX: ${{ startsWith(github.ref, 'refs/heads/test/') && 'test' || 'release' }}
-  PACKAGE_VERSION: ${{ inputs.version }}
+  PACKAGE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version }}
 
 jobs:
   windows:

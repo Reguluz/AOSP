@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -28,9 +29,26 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private DateTimeOffset apiRetryAt;
 
+    private string? AppPackageSuffix { get; init; }
+
+    // Keep app packages out of plugin scoring and use a separate release cache.
+    public static ReleaseClient ForAppUpdates(HttpClient http, string? runtimeIdentifier = null) =>
+        new(http)
+        {
+            AppPackageSuffix = (runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier) switch
+            {
+                "win-x64" => "win-x64.zip",
+                "osx-x64" => "macos-x64.zip",
+                "osx-arm64" => "macos-arm64.zip",
+                "linux-x64" => "linux-x64.tar.gz",
+                "linux-arm64" => "linux-arm64.tar.gz",
+                _ => ""
+            }
+        };
+
     public async Task<PluginRelease> GetLatestAsync(Repository repo, CancellationToken cancellationToken)
     {
-        format.RequireSupported();
+        if (AppPackageSuffix == null) format.RequireSupported();
         try
         {
             var snapshot = repo.Host switch
@@ -188,19 +206,33 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
     {
         if (string.IsNullOrWhiteSpace(tag)) throw new JsonException();
         string encodedTag = Uri.EscapeDataString(tag);
-        // All selected formats must come from one release snapshot.
-        ReleaseAsset? SelectAsset(PluginFormat target)
-        {
-            var best = assets.Select(a => (Asset: a, Score: Score(a.Name, target)))
-                .Where(x => x.Score > 0).OrderByDescending(x => x.Score).FirstOrDefault().Asset;
-            return best == null ? null : new ReleaseAsset(best.Name,
-                best.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(best.Name)}",
-                best.Size, best.Digest, target);
-        }
-        var available = PluginFormats.Supported.ToDictionary(f => f, SelectAsset);
+        ReleaseAsset? Attachment(ApiAsset? asset, PluginFormat target = PluginFormat.VST3) =>
+            asset == null ? null : new ReleaseAsset(asset.Name,
+                asset.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(asset.Name)}",
+                asset.Size, asset.Digest, target);
+
         string page = repo.Host == "gitlab.com" ? $"{repo.Url}/-/releases/{encodedTag}" : $"{repo.Url}/releases/tag/{encodedTag}";
         string? icon = repo.Host == "github.com" ? $"https://github.com/{repo.Owner}.png?size=96" : null;
-        var release = new PluginRelease(tag, page, prerelease, available[format], icon) { Available = available };
+        PluginRelease release;
+        if (AppPackageSuffix is { } suffix)
+        {
+            string expected = $"AOSP-v{tag.TrimStart('v', 'V')}-{suffix}";
+            var package = suffix.Length == 0 ? null : assets.FirstOrDefault(a =>
+                expected.Equals(a.Name, StringComparison.OrdinalIgnoreCase));
+            release = new PluginRelease(tag, page, prerelease, Attachment(package), icon);
+        }
+        else
+        {
+            // All selected formats must come from one release snapshot.
+            ReleaseAsset? SelectAsset(PluginFormat target)
+            {
+                var best = assets.Select(a => (Asset: a, Score: Score(a.Name, target)))
+                    .Where(x => x.Score > 0).OrderByDescending(x => x.Score).FirstOrDefault().Asset;
+                return Attachment(best, target);
+            }
+            var available = PluginFormats.Supported.ToDictionary(f => f, SelectAsset);
+            release = new PluginRelease(tag, page, prerelease, available[format], icon) { Available = available };
+        }
         return new Snapshot(release, firstTag, etag, DateTimeOffset.UtcNow);
     }
 
