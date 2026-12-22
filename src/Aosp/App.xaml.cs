@@ -60,12 +60,16 @@ public partial class App : Application
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AOSP");
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"AOSP/{CurrentVersion}");
             var releases = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
-            Configure(new LibraryStore(data, AppContext.BaseDirectory), async (format, repo, token) =>
+            var updates = ReleaseClient.ForAppUpdates(http);
+            async Task<PluginRelease> Lookup(ReleaseClient client, Repository repo, CancellationToken token)
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(TimeSpan.FromSeconds(25));
-                return await releases[format].GetLatestAsync(repo, deadline.Token);
-            });
+                return await client.GetLatestAsync(repo, deadline.Token);
+            }
+            Configure(new LibraryStore(data, AppContext.BaseDirectory),
+                (format, repo, token) => Lookup(releases[format], repo, token),
+                updateLookup: (repo, token) => Lookup(updates, repo, token));
             CreateTray();
             wakeListener = ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => Dispatcher.InvokeAsync(ShowLauncher),
                 null, Timeout.Infinite, false);
@@ -85,12 +89,14 @@ public partial class App : Application
     }
 
     internal void Configure(LibraryStore store, Func<PluginFormat, Repository, CancellationToken, Task<PluginRelease>> lookup,
-        string? currentVersion = null)
+        string? currentVersion = null,
+        Func<Repository, CancellationToken, Task<PluginRelease>>? updateLookup = null)
     {
         Store = store;
         store.InitializeLanguage();
         Library = new PluginLibrary(store, lookup);
-        AppUpdate = new AppUpdateChecker(currentVersion ?? CurrentVersion, (repo, ct) => lookup(PluginFormat.VST3, repo, ct));
+        AppUpdate = new AppUpdateChecker(currentVersion ?? CurrentVersion,
+            updateLookup ?? ((repo, ct) => lookup(PluginFormat.VST3, repo, ct)));
     }
 
     internal void TranslateTray()
