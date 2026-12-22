@@ -390,7 +390,7 @@ public partial class MainWindow : Window
         CheckAppUpdateButton.IsEnabled = !AppUpdate.Checking;
         CheckAppUpdateButton.Content = AppUpdate.Checking ? Labels.Checking : Labels.Check;
         DownloadAppUpdateButton.Visibility = AppUpdate.HasUpdate ? Visibility.Visible : Visibility.Collapsed;
-        DownloadAppUpdateButton.Content = AppUpdate.LatestRelease?.AppUpdateAction(Library.AutoDownload);
+        DownloadAppUpdateButton.Content = Labels.Update;
         if (AppUpdate.Checking)
         {
             AppUpdateStatus.Text = Labels.CheckingAppUpdate;
@@ -423,20 +423,48 @@ public partial class MainWindow : Window
 
     internal void ShowAppUpdateDialog()
     {
-        if (!AppUpdate.HasUpdate || AppUpdate.LatestRelease is not { } release) return;
+        if (updating != null || !AppUpdate.HasUpdate || AppUpdate.LatestRelease is not { } release) return;
         string packageLine = release.Asset is { } asset
             ? Labels.AppUpdatePackage(asset.Name, asset.Size > 0 ? $"  ·  {asset.Size / 1048576d:0.#} MB" : "")
             : "";
         string preview = release.Prerelease ? $"  ({Labels.Prerelease})" : "";
-        ShowPanel(Labels.AppUpdateTitle, release.AppUpdateAction(Library.AutoDownload), () => Open(release.AppUpdateUrl(Library.AutoDownload)),
-            Labels.AppUpdatePrompt(AppUpdate.CurrentVersion, release.Version, preview, packageLine));
+        var auto = Library.AutoDownload;
+        var install = auto && AppUpdater.CanInstall(release.Asset);
+        var prompt = Labels.AppUpdatePrompt(AppUpdate.CurrentVersion, release.Version, preview, packageLine, install);
+        Action accept = install ? () => _ = InstallUpdate(release) : () => Open(release.AppUpdateUrl(auto));
+        ShowPanel(Labels.AppUpdateTitle, release.AppUpdateAction(auto), accept, prompt);
+    }
+
+    private CancellationTokenSource? updating;
+
+    private async Task InstallUpdate(PluginRelease release)
+    {
+        if (updating != null) return;
+        Dismiss(this, new RoutedEventArgs());
+        if (Library.HasPendingInstalls) { Info(Labels.Busy, Labels.Pending); return; }
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime);
+        updating = cancel;
+        ShowPanel(Labels.AppUpdateTitle, Labels.Cancel, null, Labels.DownloadState);
+        try
+        {
+            await AppUpdater.InstallAsync(app.Http, release.Asset!, cancel.Token);
+            app.Quit();
+        }
+        catch (Exception ex)
+        {
+            if (cancel.IsCancellationRequested) return;
+            Dismiss(this, new RoutedEventArgs());
+            var message = ex.Message + "\n\n" + Labels.ManualAppUpdate;
+            ShowPanel(Labels.AppUpdateTitle, Labels.OpenReleasePage, () => Open(release.Url), message);
+        }
+        finally { updating = null; }
     }
 
     private void CheckAppUpdate(object sender, RoutedEventArgs e) => app.CheckAppUpdate(true);
 
     private void OpenAppUpdate(object sender, RoutedEventArgs e)
     {
-        if (AppUpdate.LatestRelease is { } release) Open(release.AppUpdateUrl(Library.AutoDownload));
+        ShowAppUpdateDialog();
     }
 
     private void Info(string title, string text) => ShowPanel(title, Labels.Ok, null, text);
@@ -460,6 +488,7 @@ public partial class MainWindow : Window
 
     private void Dismiss(object sender, RoutedEventArgs e)
     {
+        updating?.Cancel();
         confirm = null;
         Overlay.Visibility = Visibility.Collapsed;
         previousFocus?.Focus();

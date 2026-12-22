@@ -32,6 +32,7 @@ public partial class App : Application
     public AppUpdateChecker AppUpdate { get; private set; } = null!;
     public bool Exiting { get; private set; }
     public HttpClient Http => http;
+    internal CancellationToken Lifetime => lifetime.Token;
 
     protected override void OnStartup(StartupEventArgs e)
     {

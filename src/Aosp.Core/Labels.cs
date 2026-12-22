@@ -181,7 +181,7 @@ public static class Labels
     public static string ViewRelease => Pick("查看发布页", "Releases", "リリースを見る");
     public static string Current => Pick("已是最新", "Current", "最新");
     public static string Https => Pick("插件下载链接必须使用 HTTPS。", "Plugin downloads require HTTPS.", "ダウンロードリンクは HTTPS である必要があります。");
-    public static string HashFailed => Pick("插件 SHA-256 校验失败，已取消安装。", "SHA-256 verification failed. Installation cancelled.", "SHA-256 検証に失敗したため導入を中止しました。");
+    public static string HashFailed => Pick("SHA-256 校验失败，已取消安装。", "SHA-256 verification failed. Installation cancelled.", "SHA-256 検証に失敗したため導入を中止しました。");
     public static string TooLarge => Pick("插件安装包超过 1 GB。", "The plugin package exceeds 1 GB.", "パッケージサイズが 1 GB を超えています。");
     public static string SizeExceeded => Pick("下载内容超过预期大小。", "The download exceeds its expected size.", "ダウンロードサイズが想定を超えました。");
     public static string IncompleteDownload => Pick("下载文件不完整，请重试。", "Incomplete download. Please retry.", "ダウンロードが不完全です。再試行してください。");
@@ -266,14 +266,13 @@ public static class Labels
     public static string AppUpdateTitle => Pick("发现 AOSP 新版本", "AOSP update available", "AOSP の新バージョンがあります");
     public static string OpenReleasePage => Pick("前往发布页", "Open release page", "リリースページを開く");
     public static string AppUpdatePackage(string name, string size) => Pick($"\n安装包  {name}{size}", $"\nPackage  {name}{size}", $"\nパッケージ  {name}{size}");
-    public static string AppUpdatePrompt(string current, string latest, string preview, string packageLine) => !OperatingSystem.IsWindows() ?
+    public static string InstallApp => Pick("更新并重启", "Update and restart", "更新して再起動");
+    public static string ManualAppUpdate => Pick("请手动下载并安装新版本。", "Download and install the update manually.", "新しいバージョンを手動でダウンロードしてインストールしてください。");
+    public static string AppUpdatePrompt(string current, string latest, string preview, string packageLine, bool install) =>
         AppVersionLabel(current) + "\n" + AppUpdateFound(latest) + preview + packageLine + "\n\n" +
-        Pick("下载后请先退出 AOSP，再替换应用。",
-            "After downloading, quit AOSP before replacing the app.",
-            "ダウンロード後、AOSP を終了してからアプリを置き換えてください。") : Pick(
-        $"当前版本  v{current}\n最新版本  {latest}{preview}{packageLine}\n\n替换 AOSP.exe 前，请先从系统托盘退出 AOSP，并保留同目录的 subscriptions.json。",
-        $"Current version  v{current}\nLatest version  {latest}{preview}{packageLine}\n\nQuit AOSP from the tray before replacing AOSP.exe and keep subscriptions.json.",
-        $"現在バージョン  v{current}\n最新バージョン  {latest}{preview}{packageLine}\n\nAOSP.exe を差し替える前にトレイから AOSP を終了し、同じフォルダの subscriptions.json を残してください。");
+        (install ? Pick("确认后将下载并校验安装包，覆盖当前版本并自动重启。订阅和设置将保留。",
+            "AOSP will download and verify the package, replace this version and restart. Your subscriptions and settings will be kept.",
+            "パッケージをダウンロードして検証し、現在のバージョンを上書きして再起動します。購読と設定は保持されます。") : ManualAppUpdate);
     public static string AppVersionLabel(string version) => $"AOSP  v{version}";
     public static string CheckingAppUpdate => Pick("正在检查 AOSP 新版本…", "Checking for AOSP updates…", "AOSP の更新を確認中…");
     public static string AppUpdateCheckFailed(string error) => Pick($"检查失败：{error}", $"Update check failed: {error}", $"確認失敗: {error}");

@@ -110,6 +110,7 @@ try
     if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back");
     window.Close();
 
+    store.SavePreferences([new(PluginFormat.VST3, true, [root.FullName])], autoDownload: true);
     var updateWindow = new LibraryWindow(store, new SelfUpdateFeed(), currentVersion: "1.1.0");
     window = updateWindow;
     updateWindow.Show();
@@ -121,6 +122,8 @@ try
     if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "新版本 v1.2.0")))
         throw new Exception("Desktop self-update badge missing");
     Click("新版本 v1.2.0");
+    if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, Labels.InstallApp)))
+        throw new Exception("Missing automatic update action");
     CheckDialogLayout();
     if (!Controls<TextBlock>().Any(t => t.Text?.Contains("v1.2.0") == true && t.Text.Contains("1.1.0")))
         throw new Exception("Update confirmation missing versions");
@@ -277,9 +280,14 @@ sealed class SelfUpdateFeed : HttpMessageHandler
     {
         if (request.RequestUri!.AbsolutePath.EndsWith(".atom"))
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
+        var arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        var suffix = OperatingSystem.IsWindows() ? "win-x64.zip" : OperatingSystem.IsMacOS()
+            ? $"macos-{arch}.zip" : $"linux-{arch}.tar.gz";
+        var asset = new { name = "AOSP-v1.2.0-" + suffix, size = 30000000, digest = "sha256:" + new string('a', 64) };
+        var data = new[] { new { tag_name = "v1.2.0", assets = new[] { asset } } };
         return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent("""[{"tag_name":"v1.2.0","assets":[{"name":"AOSP-v1.2.0-win-x64.zip","size":30000000}]}]""")
+            Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(data))
         });
     }
 }

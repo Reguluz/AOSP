@@ -48,7 +48,7 @@ internal static class Program
             {
                 if (repo == AppUpdateChecker.DefaultRepository)
                 {
-                    var appAsset = new ReleaseAsset("AOSP-v1.2.0-win-x64.zip", repo.Url + "/releases/download/v1.2.0/AOSP-v1.2.0-win-x64.zip", 30_408_704, null);
+                    var appAsset = new ReleaseAsset("AOSP-v1.2.0-win-x64.zip", repo.Url + "/releases/download/v1.2.0/AOSP-v1.2.0-win-x64.zip", 30_408_704, "sha256:" + new string('a', 64));
                     return Task.FromResult(new PluginRelease("v1.2.0", repo.Url + "/releases/tag/v1.2.0", false, appAsset, null));
                 }
                 return Task.FromResult(Demo(repo));
@@ -76,7 +76,7 @@ internal static class Program
             if (!store.AutoDownload) throw new Exception("Cancel must not change download preferences");
             window.ShowAppUpdateDialog();
             if (window.Overlay.Visibility != Visibility.Visible || window.DialogTitle.Text != Labels.AppUpdateTitle ||
-                !window.Message.Text.Contains("AOSP-v1.2.0-win-x64.zip") || !Equals(window.AcceptButton.Content, Labels.DownloadApp))
+                !window.Message.Text.Contains("AOSP-v1.2.0-win-x64.zip") || !Equals(window.AcceptButton.Content, Labels.InstallApp))
                 throw new Exception("App update dialog content mismatch");
             window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (window.Overlay.Visibility != Visibility.Collapsed)

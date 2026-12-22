@@ -39,7 +39,12 @@ public sealed partial class LibraryWindow
         header.Height = 55;
         var ok = ButtonFor(accept, () =>
         {
-            try { confirm?.Invoke(); Dismiss(); }
+            try
+            {
+                var current = overlay;
+                confirm?.Invoke();
+                if (current == overlay) Dismiss();
+            }
             catch (Exception ex) { error.Text = ex.Message; error.IsVisible = true; }
         }, accent: true);
         ok.MinWidth = 92;
@@ -75,6 +80,7 @@ public sealed partial class LibraryWindow
     private void Dismiss()
     {
         if (overlay == null) return;
+        updating?.Cancel();
         root.Children.Remove(overlay);
         overlay = null;
         updateSection = null;
@@ -144,10 +150,36 @@ public sealed partial class LibraryWindow
         if (!appUpdate.HasUpdate || appUpdate.LatestRelease is not { } release) return;
         var package = release.Asset is { } asset
             ? Labels.AppUpdatePackage(asset.Name, asset.Size > 0 ? $"  ·  {asset.Size / 1048576d:0.#} MB" : "") : "";
-        var prompt = Labels.AppUpdatePrompt(appUpdate.CurrentVersion, release.Version,
-            release.Prerelease ? $"  ({Labels.Prerelease})" : "", package);
-        Dialog(Labels.AppUpdateTitle, DialogText(prompt), release.AppUpdateAction(library.AutoDownload),
-            () => Open(release.AppUpdateUrl(library.AutoDownload)));
+        var auto = library.AutoDownload;
+        var install = auto && AppUpdater.CanInstall(release.Asset);
+        var prompt = Labels.AppUpdatePrompt(appUpdate.CurrentVersion, release.Version, release.Prerelease ? $"  ({Labels.Prerelease})" : "", package, install);
+        Action accept = install ? () => _ = InstallUpdate(release) : () => Open(release.AppUpdateUrl(auto));
+        Dialog(Labels.AppUpdateTitle, DialogText(prompt), release.AppUpdateAction(auto), accept);
+    }
+
+    private CancellationTokenSource? updating;
+
+    private async Task InstallUpdate(PluginRelease release)
+    {
+        if (updating != null) return;
+        Dismiss();
+        if (library.HasPendingInstalls) { Info(Labels.Busy, Labels.Pending); return; }
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        updating = cancel;
+        Dialog(Labels.AppUpdateTitle, DialogText(Labels.DownloadState), Labels.Cancel);
+        try
+        {
+            await AppUpdater.InstallAsync(http, release.Asset!, cancel.Token);
+            Quit();
+        }
+        catch (Exception ex)
+        {
+            if (cancel.IsCancellationRequested) return;
+            Dismiss();
+            var message = ex.Message + "\n\n" + Labels.ManualAppUpdate;
+            Dialog(Labels.AppUpdateTitle, DialogText(message), Labels.OpenReleasePage, () => Open(release.Url));
+        }
+        finally { updating = null; }
     }
 
     private Control VersionSection(bool allowCheck)
@@ -156,8 +188,9 @@ public sealed partial class LibraryWindow
         var info = Text("", 12, Dim, true);
         var download = ButtonFor(Labels.OpenReleasePage, () =>
         {
-            if (appUpdate.LatestRelease is not { } release) return;
-            try { Open(release.AppUpdateUrl(library.AutoDownload)); } catch (Exception ex) { info.Text = ex.Message; }
+            if (!appUpdate.HasUpdate) return;
+            Dismiss();
+            ShowUpdate();
         }, accent: true);
         var checkApp = ButtonFor(Labels.Check, () => _ = appUpdate.CheckAsync(lifetime.Token, true));
         checkApp.IsVisible = allowCheck;
@@ -167,7 +200,7 @@ public sealed partial class LibraryWindow
             checkApp.IsEnabled = !appUpdate.Checking;
             checkApp.Content = appUpdate.Checking ? Labels.Checking : Labels.Check;
             download.IsVisible = appUpdate.HasUpdate;
-            download.Content = appUpdate.LatestRelease?.AppUpdateAction(library.AutoDownload);
+            download.Content = Labels.Update;
             info.Foreground = appUpdate.Error != null ? Warning : appUpdate.HasUpdate ? Link : Dim;
             info.Text = appUpdate.Checking ? Labels.CheckingAppUpdate
                 : appUpdate.Error != null ? Labels.AppUpdateCheckFailed(appUpdate.Error)
