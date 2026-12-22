@@ -33,6 +33,12 @@ try
     window.Show();
     CultureInfo.CurrentUICulture = original;
     T[] Controls<T>() => window.GetVisualDescendants().OfType<T>().ToArray();
+    void CheckDialogLayout()
+    {
+        if (Controls<TextBlock>().Any(t => t.Text?.Contains("\n\n") == true))
+            throw new Exception("Render dialog paragraphs separately to avoid runaway text layout");
+        window.UpdateLayout();
+    }
     void Click(string label)
     {
         var visible = Controls<Button>().Where(b => b.IsEffectivelyVisible);
@@ -42,6 +48,7 @@ try
         Dispatcher.UIThread.RunJobs();
     }
     Click("AOSP");
+    CheckDialogLayout();
     if (!Controls<TextBlock>().Any(t => t.Text?.Contains("每个项目均保留原有许可证") == true))
         throw new Exception("Chinese project agreement");
     Click("知道了");
@@ -68,6 +75,7 @@ try
     Controls<ComboBox>().Single().SelectedIndex = 1;
     Click("保存设置");
     Click("AOSP");
+    CheckDialogLayout();
     var agreement = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));
     if (!agreement.Contains("Each project keeps its original license.") || agreement.Contains("**")
         || agreement.Contains("简体中文") || !Controls<TextBlock>().Any(t => t.Text == Labels.Introduction))
@@ -107,6 +115,7 @@ try
     if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "新版本 v1.2.0")))
         throw new Exception("Desktop self-update badge missing");
     Click("新版本 v1.2.0");
+    CheckDialogLayout();
     if (!Controls<TextBlock>().Any(t => t.Text?.Contains("v1.2.0") == true && t.Text.Contains("1.1.0")))
         throw new Exception("Update confirmation missing versions");
     Click(Labels.Cancel);
@@ -116,6 +125,7 @@ try
     if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "Update v1.2.0")))
         throw new Exception("English desktop self-update badge missing");
     Click("AOSP");
+    CheckDialogLayout();
     if (!Controls<TextBlock>().Any(t => t.Text == "AOSP  v1.1.0") ||
         !Controls<TextBlock>().Any(t => t.Text == "Update available: v1.2.0"))
         throw new Exception("About view missing version or update status");
@@ -128,6 +138,7 @@ try
     if (!Controls<Button>().Any(b => b.IsVisible && Equals(b.Content, "新版 v1.2.0")))
         throw new Exception("Japanese desktop self-update badge missing");
     Click("AOSP");
+    CheckDialogLayout();
     var jaAgreement = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));
     if (!jaAgreement.Contains("各プロジェクトはそれぞれの元のライセンスを保持します") ||
         !Controls<TextBlock>().Any(t => t.Text == "新バージョン v1.2.0 が利用可能"))
@@ -187,6 +198,7 @@ try
     Click(Labels.UpdateCount(1));
     if (Tiles().Length != 1) throw new Exception("Update filter");
     Click(Labels.Update);
+    CheckDialogLayout();
     if (!Controls<TextBlock>().Any(t => t.Text?.Contains(root.FullName) == true)) throw new Exception("Install target missing");
     Click(Labels.Cancel);
     Click(Labels.Remove);
@@ -203,9 +215,11 @@ try
     Click(Labels.ViewAll);
     WaitFor(() => Tiles().Length == 2);
     Click(Labels.Install);
+    CheckDialogLayout();
     Click(Labels.Confirm + Labels.Install);
     WaitFor(() => Controls<ProgressBar>().Length == 1);
     Click(Labels.Update);
+    CheckDialogLayout();
     Click(Labels.Enqueue);
     WaitFor(() => Controls<ProgressBar>().Length == 2);
     Capture("aosp-queue.png");
@@ -218,6 +232,7 @@ try
     WaitFor(() => Controls<ProgressBar>().Length == 0);
     feed.FailDownload = true;
     Click(Labels.Install);
+    CheckDialogLayout();
     Click(Labels.Confirm + Labels.Install);
     WaitFor(() => Controls<Button>().Any(b => b.IsEffectivelyVisible && Equals(b.Content, Labels.Errors(1))));
     Click(Labels.Errors(1));
