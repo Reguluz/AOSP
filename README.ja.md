@@ -24,13 +24,17 @@ AOSP は GitHub・GitLab・Codeberg からオーディオプラグインの更�
 
 1. **設定**から表示言語の切り替え、対象フォーマットの選択、導入フォルダの指定ができます（Windows の VST3 初期パスは `C:\Program Files\Common Files\VST3`）。
 2. **購読追加**からリポジトリ URL を登録します（「JSON 編集」で `subscriptions.json` を直接編集し **F5** で再読み込みも可能）。**インストール**や**更新**の前に DAW を終了し、完了後にプラグインを再スキャンしてください。
-3. AOSP 本体の新バージョンも自動検出し、タイトルバー・トレイ・設定画面でお知らせします。ウィンドウを閉じると Windows ではトレイ、macOS ではメニューバーに常駐します。各メニューまたは設定から終了できます。左上の **AOSP** から規約・ライセンス表記をオフラインで確認できます。
+3. **Win / Mac / Linux** をクリックすると、最新リリースの添付ファイル、ダウンロードリンク、説明文から判定した対応 OS で一覧を絞り込めます。もう一度押すと解除できます。ダウンロード対象は常にこの端末の OS、CPU アーキテクチャ、選択した形式に合わせて決まります。
+4. **設定**の自動選択は初期状態でオンです。確認後にダウンロードを開始します。手動インストールが必要なパッケージと AOSP 本体の更新はブラウザーでダウンロードします。自動選択をオフにした場合や対応ファイルがない場合は、リリースページを開けます。
+5. **設定**でログイン時の自動起動を有効にすると、Windows ではトレイ、macOS ではメニューバーに常駐します。Linux では XDG 自動起動に対応したデスクトップにログインするとメイン画面が開きます。左上の **AOSP** から規約・ライセンス表記をオフラインで確認できます。
+
+**旧バージョンから更新する場合**は、先に AOSP を終了してください。Windows では既存の `subscriptions.json` を残してください。旧 Multi-Compressor または J-SONIC-Processor-Suite の購読は、他の購読を維持したまま、重複を避けて 13 件の個別リポジトリに置き換わります。以降はプラグインごとに購読を解除できます。
 
 ## 初期登録プラグインの権利表記
 
 **各プロジェクトは元のライセンスを保持します。** AOSP には購読 URL のみが含まれ、パッケージは配布元リリースから直接ダウンロードされます。
 
-- **[J-Sonic Suite（Multi-Compressor）](https://github.com/javelinmaxx/Multi-Compressor/blob/0.8.1/README.md#plugin-collection)**：J-Sonic Team 開発（v0.8.1 に 10 種のプラグインを収録）。権利は各権利者に帰属します。
+- **[J-SONIC](https://github.com/javelinmaxx/J-SONIC-Processor-Suite/releases/tag/0.8.5)** は J-Sonic Team が開発し、初期状態で 13 種を個別に購読します。権利は各権利者に帰属します。0.8.5 では Windows x64 版と macOS ユニバーサル版が配布されています。
 - **[Iriscope](https://hachysu.github.io/iriscope/)**：© 2026 Hachysu。無料クローズドソースソフトウェア。詳細は [EULA](https://github.com/hachysu/iriscope/blob/main/EULA.md) をご覧ください。
 
 ## メイン画面

@@ -84,9 +84,25 @@ public static class Labels
     public static string SupportedHosts => Pick("支持 GitHub、GitLab.com 和 Codeberg 公开仓库。", "Public GitHub, GitLab.com and Codeberg repositories are supported.", "GitHub・GitLab.com・Codeberg の公開リポジトリに対応しています。");
     public static string Example => Pick("例如 https://github.com/hachysu/iriscope 或 hachysu/iriscope", "Example: https://github.com/hachysu/iriscope or hachysu/iriscope", "例: https://github.com/hachysu/iriscope または hachysu/iriscope");
     public static string FolderHint => Pick("勾选要安装的格式，每行输入一个完整目录。安装时会写入所有勾选的路径。", "Select formats and enter one absolute path per line. Each selected format installs to every listed folder.", "導入する形式にチェックを入れ、絶対パスを 1 行ずつ入力してください。選択した全フォルダへ導入されます。");
-    public static string Login => OperatingSystem.IsMacOS()
+    public static string Login => OperatingSystem.IsLinux()
+        ? Pick("登录桌面时自动启动 AOSP", "Start AOSP at desktop login", "デスクトップへのログイン時に AOSP を自動起動")
+        : OperatingSystem.IsMacOS()
         ? Pick("登录时自动启动并在菜单栏运行", "Start in the menu bar at login", "ログイン時にメニューバーで自動起動")
         : Pick("开机自启动并在系统托盘运行", "Start in the system tray at sign-in", "サインイン時にシステムトレイで自動起動");
+    public static string AutoDownload => Pick("自动匹配并下载本机版本", "Automatically select and download packages for this device", "この端末用のパッケージを自動選択してダウンロード")
+        + $"  ({ReleasePackage.Current} {(ReleasePackage.Arm ? "arm64" : "x64")})";
+    public static string DownloadHint => Pick("确认安装或更新后开始下载。关闭此选项后，可前往发布页手动下载。",
+        "Downloads start after confirmation. Turn this off to choose files on the release page.",
+        "確認後にダウンロードを開始します。オフにするとリリースページから手動で選択できます。");
+    public static string ManualDownload => Pick("已关闭自动匹配，请前往发布页下载。", "Choose a download on the release page.", "リリースページでファイルを選択してください。");
+    public static string UnknownPlatform => Pick("平台未标明", "OS unspecified", "OS 未記載");
+    public static string FilterPlatform(string os) => Pick($"筛选支持 {os} 的发布版本，再次点击取消筛选",
+        $"Show releases for {os}. Click again to clear.", $"{os} 対応のリリースを表示。もう一度押すと解除します。");
+    public static string DownloadApp => Pick("下载本机版", "Download", "ダウンロード");
+    public static string DownloadOnly(string name) => Pick(
+        $"将通过浏览器下载 {name}。此格式需要手动安装。",
+        $"Your browser will download {name}. Install this package manually.",
+        $"ブラウザーで {name} をダウンロードします。インストールは手動で行ってください。");
     public static string Interval => OperatingSystem.IsMacOS()
         ? Pick("打开窗口时立即检查，前台每分钟、后台每小时检查一次。", "Checks on opening, every minute when visible and hourly in the background.", "起動時に即時確認し、表示中は毎分、バックグラウンドでは毎時確認します。")
         : Pick("打开窗口时立即检查，前台每分钟、托盘每小时检查一次。", "Checks on opening, every minute when visible and hourly in the tray.", "起動時に即時確認し、表示中は毎分、トレイ格納中は毎時確認します。");
@@ -252,12 +268,12 @@ public static class Labels
     public static string AppUpdatePackage(string name, string size) => Pick($"\n安装包  {name}{size}", $"\nPackage  {name}{size}", $"\nパッケージ  {name}{size}");
     public static string AppUpdatePrompt(string current, string latest, string preview, string packageLine) => !OperatingSystem.IsWindows() ?
         AppVersionLabel(current) + "\n" + AppUpdateFound(latest) + preview + packageLine + "\n\n" +
-        Pick("从 GitHub 发布页下载适合本机的版本，退出 AOSP 后再替换应用。",
-            "Download the package for your system from GitHub and quit AOSP before replacing the app.",
-            "GitHub から対応版をダウンロードし、AOSP を終了してからアプリを置き換えてください。") : Pick(
-        $"当前版本  v{current}\n最新版本  {latest}{preview}{packageLine}\n\n前往 GitHub 发布页下载新版压缩包。替换 AOSP.exe 前，请先从系统托盘退出 AOSP，并保留同目录的 subscriptions.json。",
-        $"Current version  v{current}\nLatest version  {latest}{preview}{packageLine}\n\nOpen the GitHub release page to download the new package. Quit AOSP from the tray before replacing AOSP.exe and keep subscriptions.json.",
-        $"現在バージョン  v{current}\n最新バージョン  {latest}{preview}{packageLine}\n\nGitHub リリースページから新版 ZIP をダウンロードしてください。AOSP.exe を差し替える前にトレイから AOSP を終了し、同じフォルダの subscriptions.json を残してください。");
+        Pick("下载后请先退出 AOSP，再替换应用。",
+            "After downloading, quit AOSP before replacing the app.",
+            "ダウンロード後、AOSP を終了してからアプリを置き換えてください。") : Pick(
+        $"当前版本  v{current}\n最新版本  {latest}{preview}{packageLine}\n\n替换 AOSP.exe 前，请先从系统托盘退出 AOSP，并保留同目录的 subscriptions.json。",
+        $"Current version  v{current}\nLatest version  {latest}{preview}{packageLine}\n\nQuit AOSP from the tray before replacing AOSP.exe and keep subscriptions.json.",
+        $"現在バージョン  v{current}\n最新バージョン  {latest}{preview}{packageLine}\n\nAOSP.exe を差し替える前にトレイから AOSP を終了し、同じフォルダの subscriptions.json を残してください。");
     public static string AppVersionLabel(string version) => $"AOSP  v{version}";
     public static string CheckingAppUpdate => Pick("正在检查 AOSP 新版本…", "Checking for AOSP updates…", "AOSP の更新を確認中…");
     public static string AppUpdateCheckFailed(string error) => Pick($"检查失败：{error}", $"Update check failed: {error}", $"確認失敗: {error}");

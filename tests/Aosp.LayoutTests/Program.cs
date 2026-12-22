@@ -32,7 +32,18 @@ internal static class Program
                 Resources = new ResourceDictionary { Source = new Uri("/AOSP;component/Theme.xaml", UriKind.Relative) }
             };
             var store = new LibraryStore(root.FullName, root.FullName) { InstallDirectory = root.FullName };
+            File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/J-SONIC-KuoStereo","hachysu/iriscope"]""");
             store.SavePreferences(store.Preferences(), Labels.Chinese);
+            static PluginRelease Demo(Repository repo)
+            {
+                bool stereo = repo.Name == "J-SONIC-KuoStereo";
+                var asset = new ReleaseAsset(stereo ? "J-Sonic-KuoStereo-0.8.5-Windows-x64-VST3.zip" : "Iriscope.vst3",
+                    repo.Url, stereo ? 2668158 : 4576256, null);
+                return new PluginRelease(stereo ? "0.8.5" : "v1.1", repo.Url, false, asset, null)
+                {
+                    Platforms = stereo ? ReleasePlatform.Win | ReleasePlatform.Mac : ReleasePlatform.Win
+                };
+            }
             app.Configure(store, (_, repo, _) =>
             {
                 if (repo == AppUpdateChecker.DefaultRepository)
@@ -40,9 +51,7 @@ internal static class Program
                     var appAsset = new ReleaseAsset("AOSP-v1.2.0-win-x64.zip", repo.Url + "/releases/download/v1.2.0/AOSP-v1.2.0-win-x64.zip", 30_408_704, null);
                     return Task.FromResult(new PluginRelease("v1.2.0", repo.Url + "/releases/tag/v1.2.0", false, appAsset, null));
                 }
-                bool suite = repo.Name == "Multi-Compressor";
-                var asset = new ReleaseAsset(suite ? "Suite.zip" : "Iriscope.vst3", repo.Url, suite ? 26020698 : 4576256, null);
-                return Task.FromResult(new PluginRelease(suite ? "0.8.1" : "v1.1", repo.Url, suite, asset, null));
+                return Task.FromResult(Demo(repo));
             }, currentVersion: "1.1.0");
             Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
             var window = new MainWindow(app);
@@ -54,9 +63,20 @@ internal static class Program
             if (window.AppUpdateButton.Visibility != Visibility.Visible || window.AppUpdateBadgeText.Text != "新版本 v1.2.0")
                 throw new Exception("App update badge missing after update check");
             CheckLayout(window, 1000, 525, "cards", args);
+            window.Mac.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Items.Items.Count != 1 || window.Items.Items[0] is not PluginTile { Name: "Kuo Stereo", Platforms: "Win · Mac" })
+                throw new Exception("Platform filter or display names");
+            window.Mac.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Items.Items.Count != 2) throw new Exception("Reset platform filter");
+            window.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.SettingsPanel.Visibility != Visibility.Visible || window.AutoDownload.IsChecked != true ||
+                !Equals(window.StartAtLogin.Content, Labels.Login)) throw new Exception("Missing download and login options");
+            window.AutoDownload.IsChecked = false;
+            window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!store.AutoDownload) throw new Exception("Cancel must not change download preferences");
             window.ShowAppUpdateDialog();
             if (window.Overlay.Visibility != Visibility.Visible || window.DialogTitle.Text != Labels.AppUpdateTitle ||
-                !window.Message.Text.Contains("AOSP-v1.2.0-win-x64.zip"))
+                !window.Message.Text.Contains("AOSP-v1.2.0-win-x64.zip") || !Equals(window.AcceptButton.Content, Labels.DownloadApp))
                 throw new Exception("App update dialog content mismatch");
             window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (window.Overlay.Visibility != Visibility.Collapsed)
@@ -89,9 +109,7 @@ internal static class Program
                 {
                     if (repo == AppUpdateChecker.DefaultRepository)
                         return Task.FromResult(new PluginRelease("v1.2.1", repo.Url + "/releases/tag/v1.2.1", false, null, null));
-                    bool suite = repo.Name == "Multi-Compressor";
-                    var asset = new ReleaseAsset(suite ? "Suite.zip" : "Iriscope.vst3", repo.Url, suite ? 26020698 : 4576256, null);
-                    return Task.FromResult(new PluginRelease(suite ? "0.8.1" : "v1.1", repo.Url, suite, asset, null));
+                    return Task.FromResult(Demo(repo));
                 }, currentVersion: "1.2.1");
                 Task.Run(() => Task.WhenAll(app.Library.CheckAsync(default), app.AppUpdate.CheckAsync(default))).GetAwaiter().GetResult();
                 var shot = new MainWindow(app);
@@ -107,6 +125,13 @@ internal static class Program
                     shot.Render();
                     shot.PathText.Text = LibraryStore.DefaultDirectory;
                     CheckLayout(shot, 1000, 525, fileName, [output]);
+                    if (lang == Labels.Japanese) continue;
+                    shot.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    foreach (var field in shot.FormatRows.Children.OfType<TextBox>().Zip(PluginFormats.Supported))
+                        field.First.Text = field.Second == PluginFormat.CLAP
+                            ? @"C:\Users\Music\AppData\Local\Programs\Common\CLAP" : field.Second.DefaultPath();
+                    CheckLayout(shot, 1000, 525, fileName.Replace("-main", "-preferences"), [output]);
+                    shot.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
                 Labels.Use(Labels.Chinese);
                 Console.WriteLine("PASS 3-language screenshots");

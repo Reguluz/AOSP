@@ -18,6 +18,7 @@ public static class StorageTests
             var store = new LibraryStore(data, app);
             Check(store.SubscriptionsPath == Path.Combine(app, "subscriptions.json"), "subscriptions beside the executable");
             Subscriptions(store);
+            LoginEntries(root.FullName);
             Check(new LibraryStore(data, app).LoadSubscriptions().Count == 0, "existing empty sidecar survives restart");
             Check(File.ReadAllText(legacy) == stale, "legacy subscriptions were modified");
             Versions(root.FullName, data, app);
@@ -31,12 +32,50 @@ public static class StorageTests
         return Task.CompletedTask;
     }
 
+    private static void LoginEntries(string root)
+    {
+        var mac = Path.Combine(root, "Library", "LaunchAgents", "AOSP.plist");
+        const string bundle = "/Applications/音频 & Tools/AOSP.app/Contents/MacOS/AOSP";
+        LoginStartup.WriteEntry(mac, bundle, mac: true);
+        var xml = System.Xml.Linq.XDocument.Load(mac);
+        Check(xml.Descendants("array").Single().Elements("string").Select(s => s.Value).SequenceEqual([bundle, "--background"]) &&
+            xml.Descendants("true").Count() == 1, "RunAtLoad uses the exact bundle executable and background switch");
+
+        var linux = Path.Combine(root, "autostart", "io.github.reguluz.aosp.desktop");
+        LoginStartup.WriteEntry(linux, "/tmp/100% $Music/音频/AOSP", mac: false);
+        Check(File.ReadAllLines(linux).Contains("Exec=\"/tmp/100%% \\\\$Music/音频/AOSP\""), "XDG desktop Exec quoting");
+        Throws<ArgumentException>(() => LoginStartup.WriteEntry(linux, "/tmp/AOSP\nExec=other", mac: false));
+        if (!OperatingSystem.IsLinux()) return;
+        var previous = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", root);
+            File.WriteAllText(linux, "[Desktop Entry]\nHidden=true\n");
+            Check(!LoginStartup.Enabled, "Honor disabled XDG entry");
+            LoginStartup.Enabled = true;
+            Check(LoginStartup.Enabled && File.ReadAllText(linux).Contains(Environment.ProcessPath!), "Enable XDG autostart");
+            LoginStartup.Enabled = false;
+            Check(!LoginStartup.Enabled && !File.Exists(linux), "Remove XDG autostart");
+        }
+        finally { Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", previous); }
+    }
+
     private static void Subscriptions(LibraryStore store)
     {
         var repos = store.LoadSubscriptions();
         Check(File.Exists(store.SubscriptionsPath), "missing sidecar was not created");
-        Check(repos.Select(r => r.Key).SequenceEqual(["javelinmaxx/Multi-Compressor", "hachysu/iriscope"]), "default repositories");
+        Check(repos.Count == 14 && repos.Count(r => JSonic.Product(r) != null) == 13 &&
+            repos[^1].Key == "hachysu/iriscope", "default repositories");
         Throws<InvalidOperationException>(() => store.Add(Repository.Parse("HACHYSU/IRISCOPE")));
+
+        File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/Multi-Compressor","hachysu/iriscope"]""");
+        Check(store.LoadSubscriptions().SequenceEqual(repos), "migrate unmodified defaults");
+        File.WriteAllText(store.SubscriptionsPath, """["someone/custom.git","javelinmaxx/J-SONIC-Processor-Suite","JAVELINMAXX/J-SONIC-ANGTUNER"]""");
+        var custom = store.LoadSubscriptions();
+        Check(custom.Count == 14 && custom[0].Key == "someone/custom" && custom[^1].Key == "JAVELINMAXX/J-SONIC-ANGTUNER",
+            "migrate suite only, preserving existing subscriptions, order and removed Iriscope");
+        store.Remove(repos[1]);
+        Check(store.LoadSubscriptions().Count == 13 && !store.LoadSubscriptions().Contains(repos[1]), "do not repeat migration");
 
         File.WriteAllText(store.SubscriptionsPath, """["someone/custom.git"]""");
         store.Add(repos[0]);
@@ -45,7 +84,8 @@ public static class StorageTests
         store.Remove(repos[0]);
         Check(store.LoadSubscriptions().Count == 0, "empty list should not be re-seeded");
 
-        foreach (var invalid in new[] { "[", "null", "[null]", """["invalid"]""", """["a/b","A/B"]""" })
+        foreach (var invalid in new[] { "[", "null", "[null]", """["invalid"]""", """["a/b","A/B"]""",
+            """["javelinmaxx/Multi-Compressor","invalid"]""" })
         {
             File.WriteAllText(store.SubscriptionsPath, invalid);
             Throws<InvalidDataException>(() => store.Add(repos[1]));
@@ -66,6 +106,10 @@ public static class StorageTests
         Throws<ArgumentException>(() => store.InstallDirectory = store.SubscriptionsPath);
         store = new LibraryStore(data, app);
         Check(store.InstallDirectory == directory, "settings round trip");
+        Check(store.AutoDownload, "Default to native automatic package selection");
+        store.SavePreferences(store.Preferences(), autoDownload: false);
+        store.InstallDirectory = directory;
+        Check(!new LibraryStore(data, app).AutoDownload, "Remember manual downloads on restart and path changes");
 
         var iriscope = Repository.Parse("hachysu/iriscope");
         const string file = "Iriscope.vst3";
@@ -96,6 +140,8 @@ public static class StorageTests
             File.WriteAllText(Path.Combine(resources, "moduleinfo.json"), """{"Version":"0.8.1","Classes":[{},],}""");
         }
         Check(store.GetLocalVersion(Repository.Parse("someone/kuo-stereo"), directory) == "0.8.1", "JUCE moduleinfo with trailing commas");
+        Check(store.GetLocalVersion(Repository.Parse("javelinmaxx/J-SONIC-KuoStereo"), directory) == "0.8.1",
+            "Recognize a previously installed suite member");
         Check(store.GetLocalVersion(suite, directory) == "未知", "partial unmanaged J-Sonic suite");
         store.RecordInstall(suite, "v2", directory, plugins);
         Check(store.GetLocalVersion(suite, directory) == "v2", "managed bundles use the release tag");

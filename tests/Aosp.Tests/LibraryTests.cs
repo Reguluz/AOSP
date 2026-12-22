@@ -12,6 +12,7 @@ public static class LibraryTests
         try
         {
             var store = new LibraryStore(root, root) { InstallDirectory = root };
+            File.WriteAllText(store.SubscriptionsPath, """["other/plugin","hachysu/iriscope"]""");
             var subs = store.LoadSubscriptions();
             var iris = subs.Single(r => r.Name.Equals("iriscope", StringComparison.OrdinalIgnoreCase));
             await File.WriteAllTextAsync(Path.Combine(root, "Iriscope.vst3"), "fixture");
@@ -50,6 +51,15 @@ public static class LibraryTests
             await MustNotInstall();
             offline = false;
             await library.CheckAsync(default);
+            store.SavePreferences(store.Preferences(), autoDownload: false);
+            await MustNotInstall();
+            await library.CheckAsync(default);
+            var tile = new PluginTileState(plugin, library);
+            if (tile.Supported || tile.Action != Labels.ViewRelease || !tile.CanAct)
+                throw new Exception("Manual download mode should open the release page");
+            store.SavePreferences(store.Preferences(), autoDownload: true);
+            await library.CheckAsync(default);
+            if (!tile.Supported || tile.Action != Labels.Update) throw new Exception("Restore native download");
             store.InstallDirectory = Path.Combine(root, "different");
             await MustNotInstall();
             store.InstallDirectory = root;

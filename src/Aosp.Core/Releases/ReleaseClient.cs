@@ -13,20 +13,21 @@ namespace Aosp.Core;
 public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginFormat.VST3)
 {
     private sealed record Snapshot(PluginRelease Release, string FirstTag, EntityTagHeaderValue? ETag, DateTimeOffset Fetched);
-    private sealed record Feed(string FirstTag, EntityTagHeaderValue? ETag);
-    private sealed record ApiRelease(string TagName, bool Draft, bool Prerelease, ApiAsset[] Assets);
-    private sealed record ApiAsset(string Name, long Size, string? Digest)
+    private sealed record Feed(string FirstTag, EntityTagHeaderValue? ETag, XElement[] Entries);
+    private sealed record ApiRelease(string TagName, bool Draft, bool Prerelease, ApiAsset[] Assets, string? Body, string? Name);
+    private sealed record ApiAsset(string Name, long Size, string? Digest, string? Label = null)
     {
-        // Only validated GitLab links override the canonical attachment URL.
+        // Only validated GitLab links and pinned suite assets override the attachment URL.
         [JsonIgnore] public string? Download { get; init; }
     }
-    private sealed record GitLabRelease(string TagName, bool UpcomingRelease, GitLabAssets Assets);
+    private sealed record GitLabRelease(string TagName, bool UpcomingRelease, GitLabAssets Assets, string? Description);
     private sealed record GitLabAssets(GitLabLink[] Links);
     private sealed record GitLabLink(string Name, string Url);
 
     private readonly ConcurrentDictionary<string, Snapshot> cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private DateTimeOffset apiRetryAt;
+    private (string Tag, ApiAsset[] Assets, DateTimeOffset Fetched)? suite;
 
     public async Task<PluginRelease> GetLatestAsync(Repository repo, CancellationToken cancellationToken)
     {
@@ -86,10 +87,10 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
             if (!Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) || uri.Scheme != "https"
                 || uri.Host != repo.Host || !uri.IsDefaultPort || uri.UserInfo.Length > 0) continue;
             string name = Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath));
-            if (!PluginFormats.Supported.Any(f => Score(name, f) > 0)) name = link.Name;
-            assets.Add(new ApiAsset(name, 0, null) { Download = uri.AbsoluteUri });
+            if (!ReleasePackage.IsPackage(name)) name = link.Name;
+            assets.Add(new ApiAsset(name, 0, null, link.Name) { Download = uri.AbsoluteUri });
         }
-        return Build(repo, current.TagName, current.TagName, false, assets, response.Headers.ETag);
+        return Build(repo, current.TagName, current.TagName, false, assets, response.Headers.ETag, current.Description);
     }
 
     private async Task<Snapshot> CheckGitHubAsync(Repository repo, CancellationToken ct)
@@ -137,7 +138,8 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
         var releases = await content.ReadFromJsonAsync<ApiRelease[]>(Json, ct) ?? throw NoReleases();
         var first = releases.FirstOrDefault(r => !r.Draft) ?? throw NoReleases();
         var latest = releases.FirstOrDefault(r => !r.Draft && !r.Prerelease) ?? first;
-        return Build(repo, first.TagName, latest.TagName, latest.Prerelease, latest.Assets ?? [], etag);
+        var assets = await ResolveAssetsAsync(repo, latest.TagName, latest.Assets ?? [], latest.Body, ct);
+        return Build(repo, first.TagName, latest.TagName, latest.Prerelease, assets, etag, latest.Name + "\n" + latest.Body);
     }
 
     private async Task<Feed?> ReadFeedAsync(Repository repo, EntityTagHeaderValue? etag, CancellationToken ct)
@@ -148,9 +150,10 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         var xml = await XDocument.LoadAsync(stream, LoadOptions.None, ct);
         XNamespace atom = "http://www.w3.org/2005/Atom";
-        var link = xml.Root?.Element(atom + "entry")?.Element(atom + "link")?.Attribute("href")?.Value;
+        var entries = xml.Root?.Elements(atom + "entry").ToArray() ?? [];
+        var link = entries.FirstOrDefault()?.Element(atom + "link")?.Attribute("href")?.Value;
         if (link == null) throw NoReleases();
-        return new Feed(TagFromLink(link) ?? throw new XmlException(), response.Headers.ETag);
+        return new Feed(TagFromLink(link) ?? throw new XmlException(), response.Headers.ETag, entries);
     }
 
     private static string? TagFromLink(string url)
@@ -168,6 +171,16 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
         latest.EnsureSuccessStatusCode();
         string? stable = TagFromLink(latest.RequestMessage?.RequestUri?.AbsoluteUri ?? "");
         string tag = stable ?? feed.FirstTag;
+        XNamespace atom = "http://www.w3.org/2005/Atom";
+        var entry = feed.Entries.FirstOrDefault(e => TagFromLink(e.Element(atom + "link")?.Attribute("href")?.Value ?? "") == tag);
+        var body = entry?.Element(atom + "content")?.Value;
+        var assets = await ReadWebAssetsAsync(repo, tag, ct);
+        var resolved = await ResolveAssetsAsync(repo, tag, assets, body, ct);
+        return Build(repo, feed.FirstTag, tag, stable == null, resolved, feed.ETag, body);
+    }
+
+    private async Task<ApiAsset[]> ReadWebAssetsAsync(Repository repo, string tag, CancellationToken ct)
+    {
         using var response = await GetAsync($"{repo.Url}/releases/expanded_assets/{Uri.EscapeDataString(tag)}", ct);
         response.EnsureSuccessStatusCode();
         string html = await response.Content.ReadAsStringAsync(ct);
@@ -180,54 +193,77 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
             var digest = Regex.Match(item, "sha256:[0-9a-fA-F]{64}");
             assets.Add(new ApiAsset(name, 0, digest.Success ? digest.Value : null));
         }
-        return Build(repo, feed.FirstTag, tag, stable == null, assets, feed.ETag);
+        return assets.ToArray();
+    }
+
+    private async Task<ApiAsset[]> ResolveAssetsAsync(Repository repo, string tag, ApiAsset[] assets, string? body, CancellationToken ct)
+    {
+        if (JSonic.Product(repo) == null || assets.Any(a => ReleasePackage.IsPackage(a.Name)) || body == null)
+            return assets;
+
+        // The individual 0.8.5 releases link back to the matching suite tag. Never
+        // download arbitrary links from Markdown or pick another plugin in that tag.
+        var prefix = JSonic.ArchivePrefix(repo);
+        string baseUrl = $"{JSonic.Suite.Url}/releases/download/{Uri.EscapeDataString(tag)}/";
+        if (!body.Contains(baseUrl + prefix, StringComparison.OrdinalIgnoreCase)) return assets;
+        if (suite is not { } cached || cached.Tag != tag || DateTimeOffset.UtcNow - cached.Fetched >= TimeSpan.FromHours(1))
+        {
+            var files = await ReadSuiteAssetsAsync(tag, ct);
+            cached = (tag, files, DateTimeOffset.UtcNow);
+            suite = cached;
+        }
+        return cached.Assets.Where(a => a.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(a => a with { Download = baseUrl + Uri.EscapeDataString(a.Name) })
+            .Where(a => body.Contains(a.Download!, StringComparison.Ordinal)).ToArray();
+    }
+
+    private async Task<ApiAsset[]> ReadSuiteAssetsAsync(string tag, CancellationToken ct)
+    {
+        if (DateTimeOffset.UtcNow >= apiRetryAt)
+        {
+            try
+            {
+                using var response = await GetAsync($"https://api.github.com/repos/{JSonic.Suite.Key}/releases/tags/{Uri.EscapeDataString(tag)}", ct);
+                response.EnsureSuccessStatusCode();
+                var release = await response.Content.ReadFromJsonAsync<ApiRelease>(Json, ct);
+                if (release is { Draft: false } && release.TagName == tag) return release.Assets ?? [];
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException) { /* Use public assets below. */ }
+        }
+        return await ReadWebAssetsAsync(JSonic.Suite, tag, ct);
     }
 
     private Snapshot Build(Repository repo, string firstTag, string tag, bool prerelease,
-        IEnumerable<ApiAsset> assets, EntityTagHeaderValue? etag)
+        IEnumerable<ApiAsset> assets, EntityTagHeaderValue? etag, string? description)
     {
         if (string.IsNullOrWhiteSpace(tag)) throw new JsonException();
         string encodedTag = Uri.EscapeDataString(tag);
+        var hint = ReleasePackage.DescriptionHint(description);
+        var packages = assets.Where(a => ReleasePackage.IsPackage(a.Name))
+            .Select(a => new ReleasePackage(new ReleaseAsset(a.Name,
+                a.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(a.Name)}",
+                a.Size, a.Digest), hint, a.Label)).ToArray();
+        var platforms = packages.Aggregate(ReleasePlatform.Unknown, (result, package) => result | package.Platforms);
         // All selected formats must come from one release snapshot.
-        ReleaseAsset? SelectAsset(PluginFormat target)
+        ReleaseAsset? SelectAsset(PluginFormat target, bool manual = false)
         {
-            var best = assets.Select(a => (Asset: a, Score: Score(a.Name, target)))
+            var best = packages.Select(p => (p.Asset, Score: p.Score(target, ReleasePackage.Current, ReleasePackage.Arm, manual)))
                 .Where(x => x.Score > 0).OrderByDescending(x => x.Score).FirstOrDefault().Asset;
-            return best == null ? null : new ReleaseAsset(best.Name,
-                best.Download ?? $"{repo.Url}/releases/download/{encodedTag}/{Uri.EscapeDataString(best.Name)}",
-                best.Size, best.Digest, target);
+            return best == null ? null : best with { Format = target };
         }
-        var available = PluginFormats.Supported.ToDictionary(f => f, SelectAsset);
+        var available = PluginFormats.Supported.ToDictionary(f => f, f => SelectAsset(f));
         string page = repo.Host == "gitlab.com" ? $"{repo.Url}/-/releases/{encodedTag}" : $"{repo.Url}/releases/tag/{encodedTag}";
         string? icon = repo.Host == "github.com" ? $"https://github.com/{repo.Owner}.png?size=96" : null;
-        var release = new PluginRelease(tag, page, prerelease, available[format], icon) { Available = available };
-        return new Snapshot(release, firstTag, etag, DateTimeOffset.UtcNow);
-    }
-
-    private static int Score(string file, PluginFormat format)
-    {
-        if (string.IsNullOrWhiteSpace(file)) return 0;
-        string lower = file.ToLowerInvariant();
-        bool direct = format.AllowsFile() && format.Matches(lower);
-        if (!direct && !lower.EndsWith(".zip", StringComparison.Ordinal)) return 0;
-        if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return 0;
-
-        string stem = Path.GetFileNameWithoutExtension(lower).Replace("x86_64", "x64").Replace("x86-64", "x64");
-        bool au = Regex.IsMatch(stem, @"(^|[._ +()-])(au(v?2)?|component|audiounits?)([._ +()-]|$)");
-        bool explicitFormat = direct || format switch
+        var asset = repo == AppUpdateChecker.DefaultRepository
+            ? AppUpdateChecker.SelectPackage(packages.Select(p => p.Asset), tag, ReleasePackage.Current, ReleasePackage.Arm)
+            : available[format];
+        var release = new PluginRelease(tag, page, prerelease, asset, icon)
         {
-            PluginFormat.AU => au,
-            PluginFormat.CLAP => stem.Contains("clap"),
-            PluginFormat.AAX => stem.Contains("aax"),
-            _ => stem.Contains("vst3")
+            Available = available,
+            Platforms = packages.Length == 0 ? hint.Platforms : platforms,
+            DownloadOnly = asset == null ? SelectAsset(format, manual: true) : null
         };
-        if (!explicitFormat && (au || Regex.IsMatch(stem, "vst3|clap|aax|auv3|vst2|standalone|installer|setup"))) return 0;
-        if (!OperatingSystem.IsWindows()) return NativePlugin.Score(stem, direct, explicitFormat);
-        if (Regex.IsMatch(stem, @"macos|darwin|osx|linux|ubuntu|android|arm64|aarch64|win32|32bit|32-bit|x86|i686|(^|[._ -])(mac|arm|debug|pdb|symbols|src|source|sources)([._ -]|$)"))
-            return 0;
-        bool windows = Regex.IsMatch(stem, @"windows|win64|(^|[._ -])win([._ -]|$)");
-        if (!explicitFormat && !windows) return 0;
-        return (explicitFormat ? 8 : 0) + (windows ? 4 : 0) + (Regex.IsMatch(stem, @"x64|amd64|win64|64-?bit") ? 2 : 0) + (direct ? 1 : 0);
+        return new Snapshot(release, firstTag, etag, DateTimeOffset.UtcNow);
     }
 
     private async Task<HttpResponseMessage> GetAsync(string url, CancellationToken ct, EntityTagHeaderValue? etag = null, bool headersOnly = false)

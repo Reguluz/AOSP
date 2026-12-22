@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 
 namespace Aosp.Core;
 
@@ -25,19 +24,6 @@ internal static class NativePlugin
         if (OperatingSystem.IsMacOS())
             return Path.GetDirectoryName(relative) == Path.Combine(bundle, "Contents", "MacOS");
         return string.Equals(relative, BinaryPath(bundle), PathComparison);
-    }
-
-    internal static int Score(string stem, bool direct, bool explicitFormat)
-    {
-        bool mac = OperatingSystem.IsMacOS();
-        bool native = Regex.IsMatch(stem, mac ? @"mac|darwin|osx" : @"linux|ubuntu");
-        if (Regex.IsMatch(stem, @"windows|win32|win64|(^|[._ -])win|android|i686|x86(?!64)|32-?bit|debug|symbols|sources?|installer|setup|(^|[._ -])src([._ -]|$)") ||
-            Regex.IsMatch(stem, mac ? @"linux|ubuntu" : @"mac|darwin|osx")) return 0;
-        bool arm = Regex.IsMatch(stem, "aarch64|arm64");
-        bool intel = Regex.IsMatch(stem, "x64|amd64|intel");
-        if (Arm ? intel && !arm : arm && !intel) return 0;
-        if (!explicitFormat && !native) return 0;
-        return (native ? 16 : 0) + (explicitFormat ? 32 : 0) + (arm || intel ? 2 : 0) + (direct ? 0 : 1);
     }
 
     // Only inspect headers. Never load a downloaded module into the manager.

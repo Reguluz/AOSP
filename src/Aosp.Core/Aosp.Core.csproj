@@ -3,5 +3,6 @@
   <ItemGroup>
     <EmbeddedResource Include="../../AGREEMENT.md" LogicalName="Aosp.Core.Agreement.md" />
     <EmbeddedResource Include="subscriptions.json" LogicalName="Aosp.Core.subscriptions.json" />
+    <InternalsVisibleTo Include="Aosp.Tests" />
   </ItemGroup>
 </Project>

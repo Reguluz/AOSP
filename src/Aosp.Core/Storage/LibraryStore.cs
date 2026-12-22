@@ -30,12 +30,14 @@ public sealed class LibraryStore
 
     public string SubscriptionsPath { get; }
 
+    private static Stream Defaults() => typeof(LibraryStore).Assembly.GetManifestResourceStream("Aosp.Core.subscriptions.json")
+        ?? throw new InvalidOperationException(Labels.NoDefaults);
+
     public IReadOnlyList<Repository> LoadSubscriptions()
     {
         if (!File.Exists(SubscriptionsPath))
         {
-            using var defaults = typeof(LibraryStore).Assembly.GetManifestResourceStream("Aosp.Core.subscriptions.json")
-                ?? throw new InvalidOperationException(Labels.NoDefaults);
+            using var defaults = Defaults();
             using var file = new FileStream(SubscriptionsPath, FileMode.CreateNew, FileAccess.Write);
             defaults.CopyTo(file);
         }
@@ -58,6 +60,26 @@ public sealed class LibraryStore
                 throw new InvalidDataException(Labels.DuplicateEntry(repo.Key));
             result.Add(repo);
         }
+        // Replace only the old suite entry, after validating the entire file. Persist once
+        // so removing an individual plugin later won't re-subscribe it on restart.
+        if (result.Any(JSonic.IsSuite))
+        {
+            using var defaults = Defaults();
+            var projects = JsonSerializer.Deserialize<string[]>(defaults, Json)!.Select(Repository.Parse)
+                .Where(repo => JSonic.Product(repo) != null && !keys.Contains(repo.Key)).ToList();
+            var migrated = new List<string>();
+            for (int i = 0; i < result.Count; i++)
+            {
+                if (!JSonic.IsSuite(result[i])) migrated.Add(entries[i]);
+                else
+                {
+                    migrated.AddRange(projects.Select(p => p.Url));
+                    projects.Clear();
+                }
+            }
+            Save(SubscriptionsPath, migrated);
+            return migrated.Select(Repository.Parse).ToArray();
+        }
         return result;
     }
 
@@ -76,6 +98,8 @@ public sealed class LibraryStore
     }
 
     private Settings LoadSettings() => File.Exists(settingsPath) ? Read<Settings>(settingsPath) : new(DefaultDirectory);
+
+    public bool AutoDownload => LoadSettings().AutoDownload ?? true;
 
     public string Language => LoadSettings().Language switch
     {
@@ -119,7 +143,7 @@ public sealed class LibraryStore
         return targets;
     }
 
-    public void SavePreferences(IEnumerable<FormatPreference> preferences, string? language = null)
+    public void SavePreferences(IEnumerable<FormatPreference> preferences, string? language = null, bool? autoDownload = null)
     {
         var paths = new Dictionary<PluginFormat, string[]>();
         var enabled = new List<PluginFormat>();
@@ -136,7 +160,7 @@ public sealed class LibraryStore
         if (enabled.Count == 0) throw new ArgumentException(Labels.SelectFormat);
         var first = paths.ToDictionary(pair => pair.Key, pair => pair.Value[0]);
         Save(settingsPath, new Settings(first.GetValueOrDefault(PluginFormat.VST3, DefaultDirectory),
-            enabled[0], first, enabled.ToArray(), paths, language ?? Language));
+            enabled[0], first, enabled.ToArray(), paths, language ?? Language, autoDownload ?? AutoDownload));
     }
 
     public (PluginFormat Format, string Directory) Target
@@ -271,7 +295,7 @@ public sealed class LibraryStore
     // Keep the original VST3 field so existing settings remain valid.
     private sealed record Settings(string InstallDirectory, PluginFormat Format = PluginFormat.VST3,
         Dictionary<PluginFormat, string>? Folders = null, PluginFormat[]? Enabled = null,
-        Dictionary<PluginFormat, string[]>? Paths = null, string? Language = null)
+        Dictionary<PluginFormat, string[]>? Paths = null, string? Language = null, bool? AutoDownload = null)
     {
         public string PathFor(PluginFormat format)
         {

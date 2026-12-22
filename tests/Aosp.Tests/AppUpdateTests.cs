@@ -8,8 +8,31 @@ public static class AppUpdateTests
     public static async Task RunAsync()
     {
         VersionComparisons();
+        NativePackages();
         await CheckerBehaviorAsync();
         await ReleaseAssetSelectionAsync();
+    }
+
+    private static void NativePackages()
+    {
+        var targets = new[]
+        {
+            (ReleasePlatform.Win, false, "win-x64.zip"),
+            (ReleasePlatform.Mac, true, "macos-arm64.zip"),
+            (ReleasePlatform.Mac, false, "macos-x64.zip"),
+            (ReleasePlatform.Linux, true, "linux-arm64.tar.gz"),
+            (ReleasePlatform.Linux, false, "linux-x64.tar.gz")
+        };
+        var assets = targets.Select(t => new ReleaseAsset("AOSP-v1.2.3-" + t.Item3, "https://github.com/" + t.Item3, 1, null)).ToArray();
+        foreach (var (os, arm, suffix) in targets)
+        {
+            var package = AppUpdateChecker.SelectPackage(assets, "v1.2.3", os, arm);
+            Check(package != null && package.Name == "AOSP-v1.2.3-" + suffix, "Match app archive for " + suffix);
+            var release = new PluginRelease("v1.2.3", "https://github.com/Reguluz/AOSP/releases/tag/v1.2.3", false, package, null);
+            Check(release.AppUpdateUrl(true) == package!.Url && release.AppUpdateUrl(false) == release.Url, "Automatic or manual download");
+            Check((release with { Asset = null }).AppUpdateUrl(true) == release.Url, "Absent archive opens release page");
+            Check(AppUpdateChecker.SelectPackage(assets, "v1.2.4", os, arm) == null, "Ignore mismatched version");
+        }
     }
 
     private static void VersionComparisons()

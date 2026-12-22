@@ -8,7 +8,7 @@ namespace Aosp.Core;
 internal static class PluginVersion
 {
     // J-Sonic's Windows archive contains a suite, with no file named Multi-Compressor.vst3.
-    private static readonly string[] JSonic =
+    private static readonly string[] LegacySuite =
     [
         "Kuo Stereo.vst3", "Kuo Velvet.vst3", "Lan Reverb.vst3", "Nian Saturator.vst3",
         "Qin Synth.vst3", "Ren Transformer.vst3", "Shun De-Esser.vst3", "Xuan Phase.vst3",
@@ -17,8 +17,8 @@ internal static class PluginVersion
 
     public static string[] Candidates(Repository repo, string directory, string? assetName, PluginFormat format)
     {
-        if (format == PluginFormat.VST3 && repo.Key.Equals("javelinmaxx/Multi-Compressor", StringComparison.OrdinalIgnoreCase))
-            return JSonic;
+        if (format == PluginFormat.VST3 && JSonic.IsSuite(repo)) return LegacySuite;
+        if (JSonic.Product(repo) is { } product) return [product + format.Extension()];
 
         if (assetName != null && format.Matches(assetName) && LibraryStore.IsPluginName(assetName) && FindBinary(directory, assetName) != null)
             return [assetName];

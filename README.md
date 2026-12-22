@@ -24,13 +24,17 @@ AOSP 是一款轻量级音频插件管理器，支持从 GitHub、GitLab 和 Cod
 
 1. 在**设置**中可切换界面语言、勾选插件格式并配置多个安装目录（Windows VST3 默认 `C:\Program Files\Common Files\VST3`）。
 2. 点击**添加订阅**粘贴仓库地址（也可点击右下角的**编辑 JSON** 修改 `subscriptions.json` 后按 **F5** 刷新），点击**安装**或**更新**前请先关闭音频宿主，完成后重新扫描插件。
-3. AOSP 会自动检测自身新版本并在标题栏、系统托盘和设置中提示；关闭窗口后，Windows 版留在系统托盘，macOS 版留在菜单栏。可从对应菜单或设置中退出 AOSP。点击左上角 **AOSP** 可离线查看项目约定与许可声明。
+3. 点击 **Win / Mac / Linux** 筛选最新 Release 支持的平台，再点一次取消。平台标记来自附件、下载链接和发布说明。筛选只影响列表，下载始终按本机系统、架构和所选插件格式匹配。
+4. **设置**中的自动匹配默认开启。确认安装或更新后才开始下载。需要手动安装的包和 AOSP 自身更新由浏览器下载。缺少匹配包或关闭自动匹配时，可前往发布页自行选择。
+5. 可在**设置**中开启登录自启。Windows 会启动到托盘，macOS 会启动到菜单栏，Linux 在登录支持 XDG 自启动的桌面后打开主窗口。点击左上角 **AOSP** 可离线查看项目约定与许可声明。
+
+**从旧版升级**时请先退出 AOSP。Windows 请保留原有的 `subscriptions.json`。首次读取到旧版 Multi-Compressor 或 J-SONIC-Processor-Suite 订阅时，AOSP 会将其替换为 13 个独立仓库，保留其他订阅并跳过已有项目。此后可单独移除任一插件。
 
 ## 默认插件版权说明
 
 **每个项目均保留原有许可证。** AOSP 仅预置订阅地址，安装时直接从上游发布页下载。
 
-- **[J-Sonic Suite（Multi-Compressor）](https://github.com/javelinmaxx/Multi-Compressor/blob/0.8.1/README.md#plugin-collection)**：由 J-Sonic Team 开发，0.8.1 版含 10 款插件，版权归相应权利人所有。
+- **[J-SONIC 系列](https://github.com/javelinmaxx/J-SONIC-Processor-Suite/releases/tag/0.8.5)** 由 J-Sonic Team 开发。默认分别订阅 13 款插件，版权归相应权利人所有。0.8.5 提供 Windows x64 和 macOS 通用包。
 - **[Iriscope](https://hachysu.github.io/iriscope/)**：© 2026 Hachysu，免费闭源软件，详见[最终用户许可协议](https://github.com/hachysu/iriscope/blob/main/EULA.md)。
 
 ## 主界面截图

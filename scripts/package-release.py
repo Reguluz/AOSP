@@ -188,7 +188,11 @@ def package_macos(target: str, rid: str, version: str, icns_bytes: bytes, stagin
         "-c", "Release",
         "-r", rid,
         "--self-contained", "true",
-        "-p:PublishSingleFile=false",
+        # Keep managed assemblies inside the signed host. Only native Mach-O
+        # dependencies belong next to the executable under Contents/MacOS.
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=false",
+        "-p:PublishTrimmed=false",
         "-p:DebugType=none",
         "-p:CopyOutputSymbolsToPublishDirectory=false",
         "-o", str(publish_dir),
@@ -224,6 +228,14 @@ def package_macos(target: str, rid: str, version: str, icns_bytes: bytes, stagin
             if candidate.is_file() and (candidate.name in {"AOSP", "createdump"} or candidate.suffix == ".dylib"):
                 candidate.chmod(0o755)
         run(["codesign", "--force", "--deep", "--sign", "-", str(bundle_dir)])
+        run(["codesign", "--verify", "--deep", "--strict", str(bundle_dir)])
+    elif signer := shutil.which("rcodesign"):
+        # Cross-builds can produce ad-hoc signed bundles without an Apple identity.
+        run([signer, "sign", str(bundle_dir)])
+        if not (contents_dir / "_CodeSignature" / "CodeResources").is_file():
+            raise RuntimeError("Missing signed macOS resource manifest")
+    else:
+        print("Warning: macOS bundle is unsigned. Install rcodesign or build on macOS.", file=sys.stderr)
 
     archive = output_dir / f"AOSP-v{version}-{target}.zip"
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:

@@ -44,6 +44,8 @@ public sealed partial class LibraryWindow : Window
     };
     private readonly Button about, all, installed, updates, cards, rows, clear, check, add, settings, json, change, errors, emptyAction, badge;
     private Button selected;
+    private readonly Dictionary<Button, ReleasePlatform> platforms = [];
+    private ReleasePlatform platform;
     private bool compact;
 
     public LibraryWindow(LibraryStore store, HttpMessageHandler? handler = null, string? currentVersion = null)
@@ -97,6 +99,18 @@ public sealed partial class LibraryWindow : Window
         selected = all = Filter();
         installed = Filter();
         updates = Filter();
+        foreach (var os in new[] { ReleasePlatform.Win, ReleasePlatform.Mac, ReleasePlatform.Linux })
+        {
+            var button = ButtonFor(os.ToString(), () =>
+            {
+                platform = platform == os ? ReleasePlatform.Unknown : os;
+                scroll.ScrollToHome();
+                Render();
+            });
+            button.Padding = new(9, 0);
+            if (os == ReleasePlatform.Win) button.Margin = new(12, 0, 0, 0);
+            platforms.Add(button, os);
+        }
         check = Symbol("", Labels.Check, () => _ = Refresh());
         check.Content = new Avalonia.Controls.Shapes.Path
         {
@@ -135,7 +149,7 @@ public sealed partial class LibraryWindow : Window
         var slot = new Grid { Margin = new(14, 0, 12, 0), Children = { find } };
         slot.SizeChanged += (_, e) => find.Margin = new(Math.Max(0, e.NewSize.Width - 205), 0, 0, 0);
         search.TextChanged += (_, _) => Refilter();
-        var toolbar = Columns("Auto,*,Auto", Row(all, installed, updates, check), slot, Row(cards, rows, add));
+        var toolbar = Columns("Auto,*,Auto", Row([all, installed, updates, check, .. platforms.Keys]), slot, Row(cards, rows, add));
         toolbar.Margin = new(22, 0);
         AddRow(1, toolbar);
         scroll.Content = items;
@@ -197,6 +211,8 @@ public sealed partial class LibraryWindow : Window
         Hint(about, Labels.About);
         Hint(settings, Labels.Settings);
         Hint(check, Labels.Refresh);
+        foreach (var (button, os) in platforms)
+            ToolTip.SetTip(button, Labels.FilterPlatform(os.ToString()));
         Hint(cards, Labels.Cards);
         Hint(rows, Labels.Rows);
         Hint(clear, Labels.Clear);
@@ -256,6 +272,7 @@ public sealed partial class LibraryWindow : Window
         updates.Content = Labels.UpdateCount(count);
         foreach (var button in new[] { all, installed, updates, cards, rows })
             Highlight(button, button == selected || button == (compact ? rows : cards), button == updates && count > 0);
+        foreach (var (button, os) in platforms) Highlight(button, os == platform, false);
         check.IsEnabled = !library.Checking && !appUpdate.Checking;
         badge.IsVisible = appUpdate.HasUpdate;
         if (appUpdate.HasUpdate && appUpdate.LatestRelease is { } release)
@@ -293,7 +310,7 @@ public sealed partial class LibraryWindow : Window
         var index = 0;
         foreach (var plugin in library.Plugins)
             if ((selected == all || (selected == installed ? plugin.LocalVersion != null : plugin.HasUpdate))
-                && plugin.Repository.Key.Contains(query, StringComparison.OrdinalIgnoreCase))
+                && tiles[plugin].Matches(query, platform))
             {
                 var view = tiles[plugin].View(TileView);
                 if (index == items.Children.Count) items.Children.Add(view);
@@ -308,7 +325,7 @@ public sealed partial class LibraryWindow : Window
         while (items.Children.Count > index) items.Children.RemoveAt(items.Children.Count - 1);
         empty.IsVisible = items.Children.Count == 0;
         emptyText.Text = library.ConfigurationError != null ? Labels.BadConfig :
-            query.Length > 0 ? Labels.NoMatch : selected == updates ? Labels.UpToDate :
+            query.Length > 0 || platform != ReleasePlatform.Unknown ? Labels.NoMatch : selected == updates ? Labels.UpToDate :
             selected == installed ? Labels.NoLocal : Labels.NoSubscriptions;
         emptyAction.Content = library.ConfigurationError != null ? Labels.Reload : tiles.Count == 0 ? Labels.Subscribe : Labels.ViewAll;
     }
@@ -317,6 +334,6 @@ public sealed partial class LibraryWindow : Window
     {
         if (library.ConfigurationError != null) _ = Refresh();
         else if (tiles.Count == 0) Subscribe();
-        else { search.Clear(); selected = all; Render(); }
+        else { platform = ReleasePlatform.Unknown; search.Clear(); selected = all; Render(); }
     }
 }

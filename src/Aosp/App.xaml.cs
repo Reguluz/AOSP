@@ -3,7 +3,6 @@ using System.Security.Principal;
 using System.Windows;
 using System.Windows.Threading;
 using Aosp.Core;
-using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace Aosp;
@@ -259,27 +258,5 @@ public partial class App : Application
         lifetime.Dispose();
         executable?.Dispose();
         base.OnExit(e);
-    }
-}
-
-internal static class LoginStartup
-{
-    private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string Name = "AOSP";
-    private static string Command => $"\"{Environment.ProcessPath}\" --background";
-
-    public static bool Enabled
-    {
-        get
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(Run);
-            return string.Equals(key?.GetValue(Name) as string, Command, StringComparison.OrdinalIgnoreCase);
-        }
-        set
-        {
-            using var key = Registry.CurrentUser.CreateSubKey(Run);
-            if (value) key.SetValue(Name, Command);
-            else key.DeleteValue(Name, false);
-        }
     }
 }

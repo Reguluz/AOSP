@@ -21,12 +21,124 @@ public static class ReleaseTests
         }
 
         await SelectAssetAsync();
+        MatchPlatforms();
+        await ReleaseMetadataAsync();
+        await LinkedSuiteAsync();
+        await LinkedSuiteWebAsync();
         await FormatsAsync();
         await PollAsync();
         await WebFallbackAsync(stable: true);
         await WebFallbackAsync(stable: false);
         await OtherForgesAsync();
         await NoReleasesAsync();
+    }
+
+    private static void MatchPlatforms()
+    {
+        const ReleasePlatform win = ReleasePlatform.Win, mac = ReleasePlatform.Mac, linux = ReleasePlatform.Linux;
+        static ReleasePackage File(string name) => new(new(name, "https://example.org/" + name, 0, null), default);
+        var described = new ReleasePackage(new("Echo.vst3", "https://example.org/Echo.vst3", 0, null),
+            ReleasePackage.DescriptionHint("Windows x64 only. Linux and Mac coming soon."));
+        Check(described.Platforms == win && described.Score(PluginFormat.VST3, win, true) == 0, "Description architecture and planned ports");
+        var files = new[]
+        {
+            "Echo-VST3.zip", "Echo-win32-vst3.zip", "Echo-windows-arm64-vst3.zip",
+            "Echo-macos-universal-AU-VST3.zip", "Echo-linux-aarch64-VST3.zip", "Echo-linux-x86_64-vst3.zip",
+            "Echo-Windows-x64-VST3.zip", "Echo-darwin-arm64-VST3.zip", "Echo-osx-intel-vst3.zip"
+        }.Select(File).ToArray();
+        string Select(ReleasePlatform os, bool arm, PluginFormat f = PluginFormat.VST3) =>
+            files.MaxBy(p => p.Score(f, os, arm))!.Asset.Name;
+        Check(Select(win, false) == "Echo-Windows-x64-VST3.zip" && Select(win, true) == "Echo-windows-arm64-vst3.zip", "Windows CPU");
+        Check(Select(mac, true) == "Echo-darwin-arm64-VST3.zip" && Select(mac, false) == "Echo-osx-intel-vst3.zip", "Darwin CPU");
+        Check(Select(mac, true, PluginFormat.AU) == "Echo-macos-universal-AU-VST3.zip", "Universal AU");
+        Check(Select(linux, false) == "Echo-linux-x86_64-vst3.zip" && Select(linux, true) == "Echo-linux-aarch64-VST3.zip", "Linux CPU");
+        Check(File("Echo-darwin-arm64.zip").Platforms == mac && File("Echo-Windows-CLAP.zip").Score(PluginFormat.CLAP, mac, false) == 0,
+            "Darwin is not Windows");
+        Check(File("Echo-Machine-VST3.zip").Platforms == ReleasePlatform.Unknown, "Unspecified target");
+        Check(File("Echo-macOS-debug.zip").Platforms == ReleasePlatform.Unknown && File("Echo-linux-source.zip").Platforms == ReleasePlatform.Unknown,
+            "Ignore debug and source archives");
+        Check(File("Echo-linux-arm64.tar.gz").Score(PluginFormat.VST3, linux, true, manual: true) > 0 &&
+            File("Echo-linux-arm64.tar.gz").Score(PluginFormat.VST3, linux, false, manual: true) == 0, "Native tar download");
+        Check(File("Echo-Windows-setup.zip").Score(PluginFormat.VST3, win, false) == 0, "Do not install a setup archive as a plugin");
+        Check(File("Echo-linux-vst3.zip").Score(PluginFormat.VST3, mac, false) == 0, "No cross-platform fallback");
+    }
+
+    private static async Task ReleaseMetadataAsync()
+    {
+        using var http = Client(
+            _ => Response("""
+                [{"tag_name":"v1","body":"Windows x64 only\nNot available yet: macOS / Linux builds","assets":[{"name":"Iriscope.vst3"}]}]
+                """),
+            _ => Response("""
+                [{"tag_name":"v2","assets":[{"name":"Echo.dmg"},{"name":"Echo.msi"},{"name":"Echo-linux.tar.gz"},{"name":"source.zip"}]}]
+                """),
+            _ => Response("""
+                [{"tag_name":"v3","assets":[{"name":"Echo.vst3","label":"Linux x86_64"},{"name":"Manual-Win.pdf"}]}]
+                """));
+        var client = new ReleaseClient(http);
+        var raw = await client.GetLatestAsync(Repo, default);
+        Check(raw.Platforms == ReleasePlatform.Win && (raw.Asset != null) == OperatingSystem.IsWindows(), "Use OS description on unlabelled files");
+        var installer = await client.GetLatestAsync(Repository.Parse("someone/installer"), default);
+        Check(installer.Platforms == (ReleasePlatform.Win | ReleasePlatform.Mac | ReleasePlatform.Linux) && installer.Asset == null,
+            "Show platforms even for download-only installers");
+        Check(installer.DownloadOnly?.Name == (OperatingSystem.IsWindows() ? "Echo.msi" : OperatingSystem.IsMacOS() ? "Echo.dmg" : "Echo-linux.tar.gz"),
+            "Native manual package");
+        var label = await client.GetLatestAsync(Repository.Parse("someone/label"), default);
+        Check(label.Platforms == ReleasePlatform.Linux && (label.Asset != null) == (OperatingSystem.IsLinux() && !ReleasePackage.Arm),
+            "Use asset label and ignore unrelated documents");
+    }
+
+    private static async Task LinkedSuiteAsync()
+    {
+        const string root = "https://github.com/javelinmaxx/J-SONIC-Processor-Suite/releases/download/0.8.5/";
+        const string win = "J-Sonic-ANG-0.8.5-Windows-x64-VST3.zip";
+        const string mac = "J-Sonic-ANG-0.8.5-macOS-universal-AU-VST3.zip";
+        const string other = "J-Sonic-Tan-0.8.5-Linux-VST3.zip";
+        using var http = Client(
+            _ => Response($$"""[{"tag_name":"0.8.5","assets":[],"body":"[Mac]({{root}}{{mac}}) [Win]({{root}}{{win}}) [Other]({{root}}{{other}})"}]"""),
+            req =>
+            {
+                Check(req.RequestUri!.AbsolutePath.EndsWith("/J-SONIC-Processor-Suite/releases/tags/0.8.5"), "Pinned release");
+                return Response($$"""
+                    {"tag_name":"0.8.5","assets":[{"name":"{{other}}"},{"name":"{{mac}}","size":5,"digest":"sha256:mac"},
+                     {"name":"{{win}}","size":4,"digest":"sha256:win"},{"name":"J-Sonic-ANG-0.8.5-Linux-VST3.zip"}]}
+                    """);
+            },
+            _ => Response($$"""[{"tag_name":"0.8.5","body":"[Linux]({{root}}{{other}})"}]"""),
+            _ => Response($$"""[{"tag_name":"0.9","body":"[Wrong version]({{root}}{{win}}) [Other](https://example.org/plugin.zip)"}]"""));
+        var client = new ReleaseClient(http);
+        var ang = await client.GetLatestAsync(Repository.Parse("javelinmaxx/J-SONIC-AngTuner"), default);
+        Check(ang.Platforms == (ReleasePlatform.Win | ReleasePlatform.Mac) && ang.Url.Contains("J-SONIC-AngTuner"), "Only linked, matching packages");
+        if (OperatingSystem.IsWindows()) Check(ang.Asset is { Size: 4, Digest: "sha256:win" } && ang.Asset.Url == root + win, "Suite Windows asset");
+        if (OperatingSystem.IsMacOS()) Check(ang.Asset is { Size: 5, Digest: "sha256:mac" } && ang.Asset.Url == root + mac &&
+            ang.Available![PluginFormat.AU]?.Url == ang.Asset.Url, "Suite shared AU asset");
+        if (OperatingSystem.IsLinux()) Check(ang.Asset == null, "No Linux package for ANG");
+        var tan = await client.GetLatestAsync(Repository.Parse("javelinmaxx/J-SONIC-TanTransient"), default);
+        Check(tan.Platforms == ReleasePlatform.Linux, "Shared suite metadata cached across repositories");
+        var wrong = await client.GetLatestAsync(Repository.Parse("javelinmaxx/J-SONIC-KuoStereo"), default);
+        Check(wrong.Asset == null && wrong.DownloadOnly == null, "No cross-tag or arbitrary links");
+    }
+
+    private static async Task LinkedSuiteWebAsync()
+    {
+        var repo = Repository.Parse("javelinmaxx/J-SONIC-KuoStereo");
+        const string path = "/javelinmaxx/J-SONIC-Processor-Suite/releases/download/v1/J-Sonic-KuoStereo-v1-Windows-VST3.zip";
+        using var http = Client(
+            _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests),
+            _ => Response($"""
+                <feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="{repo.Url}/releases/tag/v1"/>
+                <content>https://github.com{path}</content></entry></feed>
+                """),
+            _ => new HttpResponseMessage { RequestMessage = new HttpRequestMessage(HttpMethod.Get, repo.Url + "/releases/tag/v1") },
+            _ => Response("<li>Source code</li>"),
+            request =>
+            {
+                Check(request.RequestUri!.AbsolutePath.EndsWith("/J-SONIC-Processor-Suite/releases/expanded_assets/v1"), "Web suite metadata");
+                return Response($"""<li><a href="{path}"></a></li>""");
+            });
+        var release = await new ReleaseClient(http).GetLatestAsync(repo, default);
+        Check(release.Platforms == ReleasePlatform.Win && (!OperatingSystem.IsWindows() || release.Asset?.Url == "https://github.com" + path),
+            "Resolve split release without REST quota");
     }
 
     private static async Task OtherForgesAsync()

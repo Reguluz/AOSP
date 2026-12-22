@@ -24,13 +24,17 @@ This exception applies only to AOSP. Stop if macOS says the app is damaged or wi
 
 1. Open **Settings** to switch UI language, select plugin formats, and configure one or more install folders (Windows default VST3 path: `C:\Program Files\Common Files\VST3`).
 2. Click **Subscribe** to add a repository URL (or use **Edit JSON** to edit `subscriptions.json` and press **F5**). Close your audio host before clicking **Install** or **Update**, then rescan plugins afterward.
-3. AOSP automatically checks for new AOSP releases in the title bar, system tray, and Settings. Closing the window keeps AOSP in the Windows system tray or macOS menu bar. Quit from that menu or Settings. Click **AOSP** at the top left to read the project agreement offline.
+3. Click **Win / Mac / Linux** to filter by the platforms listed in release assets, download links and notes. Click again to clear. The filter only changes the list. Downloads follow this device’s OS, CPU architecture and selected plugin formats.
+4. Automatic package selection is on by default in **Settings**. Downloads start after confirmation. Your browser handles packages that require manual installation and AOSP updates. If matching is off or no compatible file is found, open the release page to choose a file.
+5. Enable startup at login in **Settings** to start in the Windows system tray or macOS menu bar. Linux opens the main window on desktops that support XDG autostart. Click **AOSP** at the top left to read the project agreement offline.
+
+**Upgrading from an earlier version?** Quit AOSP first and keep your existing `subscriptions.json` on Windows. AOSP replaces the old Multi-Compressor or J-SONIC-Processor-Suite entry with 13 individual repositories, preserving other subscriptions and skipping duplicates. You can then unsubscribe from each plugin separately.
 
 ## Default Plugin Credits
 
 **Each project retains its original license.** AOSP ships repository links only and downloads packages directly from upstream releases.
 
-- **[J-Sonic Suite (Multi-Compressor)](https://github.com/javelinmaxx/Multi-Compressor/blob/0.8.1/README.md#plugin-collection)**: Developed by J-Sonic Team (10 plugins in v0.8.1); rights belong to their respective holders.
+- **[J-SONIC](https://github.com/javelinmaxx/J-SONIC-Processor-Suite/releases/tag/0.8.5)** by J-Sonic Team has 13 individual default subscriptions. Rights belong to their respective holders. Release 0.8.5 includes Windows x64 and universal macOS builds.
 - **[Iriscope](https://hachysu.github.io/iriscope/)**: © 2026 Hachysu, proprietary freeware. See the [EULA](https://github.com/hachysu/iriscope/blob/main/EULA.md).
 
 ## Main Window

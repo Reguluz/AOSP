@@ -87,7 +87,11 @@
             <Image Source="{Binding Icon}" Width="{Binding IconSize}" Height="{Binding IconSize}" Margin="0,0,15,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="{Binding NameSize}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                <TextBlock Text="{Binding Author}" FontSize="13" Margin="0,3,0,0" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Author}"/>
+                <DockPanel Margin="0,3,0,0">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Platforms}" Foreground="{StaticResource Link}" FontSize="12"
+                               VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock Text="{Binding Author}" FontSize="13" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Author}"/>
+                </DockPanel>
             </StackPanel>
         </Grid>
     </DataTemplate>
@@ -209,7 +213,7 @@
                         <TextBlock x:Name="AppUpdateBadgeText" FontSize="12" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource CaptionButton}" FontSize="17" Width="50" Content="&#xE713;" Click="Settings" ToolTip="{DynamicResource Labels.Settings}" AutomationProperties.Name="{DynamicResource Labels.Settings}"/>
+                <Button x:Name="SettingsButton" Style="{StaticResource CaptionButton}" FontSize="17" Width="50" Content="&#xE713;" Click="Settings" ToolTip="{DynamicResource Labels.Settings}" AutomationProperties.Name="{DynamicResource Labels.Settings}"/>
                 <Border Width="1" Background="{StaticResource Stroke}"/>
                 <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize" ToolTip="{DynamicResource Labels.Minimize}" AutomationProperties.Name="{DynamicResource Labels.Minimize}"/>
                 <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize" ToolTip="{DynamicResource Labels.Maximize}" AutomationProperties.Name="{DynamicResource Labels.Maximize}"/>
@@ -230,12 +234,17 @@
             <Button x:Name="Installed" Content="{DynamicResource Labels.Installed}" Click="Filter"/>
             <Button x:Name="Updates" Content="{DynamicResource Labels.Updates}" Click="Filter"/>
             <Button x:Name="RefreshButton" Content="&#xE72C;" Style="{StaticResource IconButton}" Margin="12,0,0,0" Click="Refresh" ToolTip="{DynamicResource Labels.Refresh}" AutomationProperties.Name="{DynamicResource Labels.Check}"/>
+            <Button x:Name="Win" Content="Win" Padding="9,0" Margin="12,0,0,0" Click="FilterPlatform"/>
+            <Button x:Name="Mac" Content="Mac" Padding="9,0" Click="FilterPlatform"/>
+            <Button x:Name="Linux" Content="Linux" Padding="9,0" Click="FilterPlatform"/>
         </StackPanel>
-        <Grid Grid.Column="1" HorizontalAlignment="Right" Margin="14,0,12,0" MaxWidth="220">
-            <TextBox x:Name="Search" Width="205" Padding="35,0,30,0" VerticalAlignment="Center" TextChanged="SearchChanged" AutomationProperties.Name="{DynamicResource Labels.Search}"/>
-            <TextBlock Text="&#xE721;" IsHitTestVisible="False" Style="{StaticResource Symbol}" Margin="12,0,0,0" FontSize="14" Foreground="{StaticResource Dim}"/>
-            <TextBlock x:Name="Placeholder" Text="{DynamicResource Labels.Search}" Foreground="#8A8E99" Margin="35,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
-            <Button x:Name="ClearSearch" Style="{StaticResource Plain}" FontFamily="{StaticResource Symbols}" Content="&#xE711;" FontSize="12" HorizontalAlignment="Right" Width="28" Click="Clear" ToolTip="{DynamicResource Labels.Clear}" Visibility="Collapsed"/>
+        <Grid Grid.Column="1" Margin="12,0">
+          <Grid HorizontalAlignment="Right" Width="{Binding ActualWidth,RelativeSource={RelativeSource AncestorType=Grid}}" MaxWidth="205">
+            <TextBox x:Name="Search" Padding="31,0,24,0" VerticalAlignment="Center" TextChanged="SearchChanged" AutomationProperties.Name="{DynamicResource Labels.Search}"/>
+            <TextBlock Text="&#xE721;" IsHitTestVisible="False" Style="{StaticResource Symbol}" Margin="10,0,0,0" FontSize="14" Foreground="{StaticResource Dim}"/>
+            <TextBlock x:Name="Placeholder" Text="{DynamicResource Labels.Search}" TextTrimming="CharacterEllipsis" Foreground="#8A8E99" Margin="31,0,6,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
+            <Button x:Name="ClearSearch" Style="{StaticResource Plain}" FontFamily="{StaticResource Symbols}" Content="&#xE711;" FontSize="12" HorizontalAlignment="Right" Width="24" Click="Clear" ToolTip="{DynamicResource Labels.Clear}" Visibility="Collapsed"/>
+          </Grid>
         </Grid>
         <StackPanel Grid.Column="2" Orientation="Horizontal">
             <Button x:Name="Cards" Style="{StaticResource IconButton}" Click="SwitchView" ToolTip="{DynamicResource Labels.Cards}" AutomationProperties.Name="{DynamicResource Labels.Cards}">
@@ -310,12 +319,15 @@
                                       Foreground="Black" AutomationProperties.Name="语言 / Language / 言語"/>
                             <TextBlock Text="语言 / Language / 言語" VerticalAlignment="Center"/>
                         </DockPanel>
+                        <CheckBox x:Name="StartAtLogin" Content="{DynamicResource Labels.Login}"/>
+                        <CheckBox x:Name="AutoDownload" Content="{DynamicResource Labels.AutoDownload}" Margin="0,10,0,0"/>
+                        <TextBlock Text="{DynamicResource Labels.DownloadHint}" Margin="0,7,0,0" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                        <Separator Margin="0,14" Background="{StaticResource Stroke}"/>
                         <TextBlock Text="{DynamicResource Labels.FolderHint}"
                                    TextWrapping="Wrap" Style="{StaticResource Caption}"/>
                         <StackPanel x:Name="FormatRows"/>
                         <Separator Margin="0,17,0,17" Background="{StaticResource Stroke}"/>
-                        <CheckBox x:Name="StartAtLogin" Content="{DynamicResource Labels.Login}"/>
-                        <TextBlock Text="{DynamicResource Labels.Interval}" Margin="0,10,0,0" Style="{StaticResource Caption}"/>
+                        <TextBlock Text="{DynamicResource Labels.Interval}" Style="{StaticResource Caption}"/>
                         <TextBlock x:Name="DownloadsHint" Margin="0,5,0,0" Style="{StaticResource Caption}"/>
                         <Separator Margin="0,17,0,17" Background="{StaticResource Stroke}"/>
                         <DockPanel>

@@ -30,6 +30,7 @@ public sealed class PluginLibrary(LibraryStore store,
     public PluginFormat Format { get; private set; }
     public string Directory { get; private set; } = "";
     public bool Checking { get; private set; }
+    public bool AutoDownload { get; private set; } = true;
     public DateTime? LastCheck { get; private set; }
     public string? ConfigurationError { get; private set; }
     public PluginStatus? Installing => active?.Plugin;
@@ -78,6 +79,7 @@ public sealed class PluginLibrary(LibraryStore store,
                 {
                     var repos = store.LoadSubscriptions();
                     var targets = store.Targets();
+                    AutoDownload = store.AutoDownload;
                     var previous = Plugins.ToDictionary(p => p.Repository.Key, StringComparer.OrdinalIgnoreCase);
                     Plugins = repos.Select(repo => previous.GetValueOrDefault(repo.Key) ?? new PluginStatus(repo)).ToList();
                     if (!Targets.SequenceEqual(targets))
@@ -198,7 +200,7 @@ public sealed class PluginLibrary(LibraryStore store,
             latest.Version != release.Version || latest.Url != release.Url || latest.Prerelease != release.Prerelease ||
             latest.Destinations.Count != release.Destinations.Count ||
             !latest.Destinations.Zip(release.Destinations, SameDestination).All(match => match) ||
-            directory != Directory || release.Asset == null || ConfigurationError != null || checkAgain ||
+            directory != Directory || release.Asset == null || !AutoDownload || !store.AutoDownload || ConfigurationError != null || checkAgain ||
             !store.Targets().SequenceEqual(release.Destinations.Select(d => d.Target)) ||
             !store.LoadSubscriptions().Any(r => string.Equals(r.Key, plugin.Repository.Key, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException(Labels.Stale);

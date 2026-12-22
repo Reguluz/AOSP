@@ -1,4 +1,3 @@
-using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -94,27 +93,5 @@ public sealed partial class LibraryWindow
         }
         quitting = true;
         Close();
-    }
-}
-
-internal static class MacLogin
-{
-    private const string Label = "com.reguluz.aosp.login";
-    private static string FileName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "Library", "LaunchAgents", Label + ".plist");
-    public static bool Enabled => OperatingSystem.IsMacOS() && File.Exists(FileName);
-
-    public static void Set(bool enabled)
-    {
-        if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException();
-        if (!enabled) { File.Delete(FileName); return; }
-        var executable = Environment.ProcessPath ?? throw new InvalidOperationException(Labels.FileFailed);
-        var plist = new XDocument(new XElement("plist", new XAttribute("version", "1.0"),
-            new XElement("dict", new XElement("key", "Label"), new XElement("string", Label),
-                new XElement("key", "ProgramArguments"), new XElement("array",
-                    new XElement("string", executable), new XElement("string", "--background")),
-                new XElement("key", "RunAtLoad"), new XElement("true"))));
-        Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
-        plist.Save(FileName);
     }
 }

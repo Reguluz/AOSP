@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private AppUpdateChecker AppUpdate => app.AppUpdate;
     private readonly Dictionary<PluginStatus, PluginTile> tiles = [];
     private Button selected;
+    private Button? platform;
     private bool compact;
     private WindowState restoreState;
     private Action? confirm;
@@ -77,6 +78,10 @@ public partial class MainWindow : Window
         Resources["Labels.Example"] = Labels.Example;
         Resources["Labels.FolderHint"] = Labels.FolderHint;
         Resources["Labels.Login"] = Labels.Login;
+        Resources["Labels.AutoDownload"] = Labels.AutoDownload;
+        Resources["Labels.DownloadHint"] = Labels.DownloadHint;
+        foreach (var button in new[] { Win, Mac, Linux })
+            button.ToolTip = Labels.FilterPlatform(button.Name);
         Resources["Labels.Interval"] = Labels.Interval;
         Resources["Labels.Quit"] = Labels.Quit;
         Resources["Labels.AppUpdateTitle"] = Labels.AppUpdateTitle;
@@ -104,9 +109,9 @@ public partial class MainWindow : Window
         All.Content = Labels.AllCount(tiles.Count);
         Installed.Content = Labels.InstalledCount(installed);
         Updates.Content = Labels.UpdateCount(updates);
-        foreach (var button in new[] { All, Installed, Updates, Cards, Rows })
+        foreach (var button in new[] { All, Installed, Updates, Win, Mac, Linux, Cards, Rows })
         {
-            var active = button == selected || button == (compact ? Rows : Cards);
+            var active = button == selected || button == platform || button == (compact ? Rows : Cards);
             button.Background = active ? (Brush)FindResource("Ink") : Brushes.Transparent;
             button.Foreground = active ? (Brush)FindResource("Base") :
                 (Brush)FindResource(button == Updates && updates > 0 ? "Link" : "Dim");
@@ -149,9 +154,11 @@ public partial class MainWindow : Window
     private void Refilter()
     {
         var query = Search.Text.Trim();
+        var os = platform == Win ? ReleasePlatform.Win : platform == Mac ? ReleasePlatform.Mac :
+            platform == Linux ? ReleasePlatform.Linux : ReleasePlatform.Unknown;
         var matches = Library.Plugins.Where(p =>
                 (selected == All || (selected == Installed ? p.LocalVersion != null : p.HasUpdate)) &&
-                p.Repository.Key.Contains(query, StringComparison.OrdinalIgnoreCase))
+                tiles[p].Matches(query, os))
             .Select(p => tiles[p]).ToList();
         if (Items.ItemsSource is not List<PluginTile> old || !old.SequenceEqual(matches))
             Items.ItemsSource = matches;
@@ -165,7 +172,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            EmptyText.Text = query.Length > 0 ? Labels.NoMatch : selected == Updates ? Labels.UpToDate :
+            EmptyText.Text = query.Length > 0 || platform != null ? Labels.NoMatch : selected == Updates ? Labels.UpToDate :
                 selected == Installed ? Labels.NoLocal : Labels.NoSubscriptions;
             EmptyAction.Content = tiles.Count == 0 ? Labels.Subscribe : Labels.ViewAll;
         }
@@ -185,6 +192,13 @@ public partial class MainWindow : Window
         Render();
     }
 
+    private void FilterPlatform(object sender, RoutedEventArgs e)
+    {
+        platform = platform == sender ? null : (Button)sender;
+        Scroll.ScrollToTop();
+        Render();
+    }
+
     private void SwitchView(object sender, RoutedEventArgs e) => SetCompact(sender == Rows);
 
     internal void SetCompact(bool value)
@@ -199,7 +213,7 @@ public partial class MainWindow : Window
     {
         if (Library.ConfigurationError != null) app.Refresh(true);
         else if (tiles.Count == 0) Add(sender, e);
-        else { Search.Clear(); Filter(All, e); }
+        else { platform = null; Search.Clear(); Filter(All, e); }
     }
 
     private void Refresh(object sender, RoutedEventArgs e) => app.Refresh(true);
@@ -235,6 +249,7 @@ public partial class MainWindow : Window
         ShowPanel(Labels.Subscribe, Labels.Subscribe, () =>
         {
             app.Store.Add(Repository.Parse(RepoBox.Text));
+            platform = null;
             Search.Clear();
             selected = All;
             app.Refresh(true);
@@ -260,7 +275,12 @@ public partial class MainWindow : Window
         if (tile.Busy) return;
         var plugin = tile.Plugin;
         if (plugin.Error != null || plugin.Release is not { } release) { app.Refresh(true); return; }
-        if (release.Asset == null) { Open(release.Url); return; }
+        if (tile.DownloadOnly is { } download)
+        {
+            ShowPanel(tile.Name, Labels.DownloadApp, () => Open(download.Url), Labels.DownloadOnly(download.Name));
+            return;
+        }
+        if (!tile.Supported) { Open(release.Url); return; }
         string directory = Library.Directory;
         string action = tile.Updating ? Labels.Update : Labels.Install;
         string targets = string.Join("\n", release.Destinations.Where(d => d.Asset != null)
@@ -307,6 +327,7 @@ public partial class MainWindow : Window
         {
             var startup = LoginStartup.Enabled;
             StartAtLogin.IsChecked = startup;
+            AutoDownload.IsChecked = app.Store.AutoDownload;
             LanguageBox.ItemsSource = Labels.Languages;
             LanguageBox.SelectedIndex = Labels.LanguageIndex;
             FormatRows.Children.Clear();
@@ -344,13 +365,14 @@ public partial class MainWindow : Window
                 if (Library.HasPendingInstalls)
                     throw new InvalidOperationException(Labels.Pending);
                 var language = Labels.LanguageFromIndex(LanguageBox.SelectedIndex);
-                app.Store.SavePreferences(fields.Select(field => field()), language);
+                app.Store.SavePreferences(fields.Select(field => field()), language, AutoDownload.IsChecked == true);
                 Labels.Use(language);
                 ApplyLanguage();
                 Render();
                 if (StartAtLogin.IsChecked != startup) LoginStartup.Enabled = StartAtLogin.IsChecked == true;
                 app.Refresh(true);
             }, panel: SettingsPanel);
+            DialogScroll.ScrollToTop();
         }
         catch (Exception ex) { Info(Labels.SettingsFailed, ex.Message); }
     }
@@ -368,6 +390,7 @@ public partial class MainWindow : Window
         CheckAppUpdateButton.IsEnabled = !AppUpdate.Checking;
         CheckAppUpdateButton.Content = AppUpdate.Checking ? Labels.Checking : Labels.Check;
         DownloadAppUpdateButton.Visibility = AppUpdate.HasUpdate ? Visibility.Visible : Visibility.Collapsed;
+        DownloadAppUpdateButton.Content = AppUpdate.LatestRelease?.AppUpdateAction(Library.AutoDownload);
         if (AppUpdate.Checking)
         {
             AppUpdateStatus.Text = Labels.CheckingAppUpdate;
@@ -405,7 +428,7 @@ public partial class MainWindow : Window
             ? Labels.AppUpdatePackage(asset.Name, asset.Size > 0 ? $"  ·  {asset.Size / 1048576d:0.#} MB" : "")
             : "";
         string preview = release.Prerelease ? $"  ({Labels.Prerelease})" : "";
-        ShowPanel(Labels.AppUpdateTitle, Labels.OpenReleasePage, () => Open(release.Url),
+        ShowPanel(Labels.AppUpdateTitle, release.AppUpdateAction(Library.AutoDownload), () => Open(release.AppUpdateUrl(Library.AutoDownload)),
             Labels.AppUpdatePrompt(AppUpdate.CurrentVersion, release.Version, preview, packageLine));
     }
 
@@ -413,7 +436,7 @@ public partial class MainWindow : Window
 
     private void OpenAppUpdate(object sender, RoutedEventArgs e)
     {
-        if (AppUpdate.LatestRelease is { } release) Open(release.Url);
+        if (AppUpdate.LatestRelease is { } release) Open(release.AppUpdateUrl(Library.AutoDownload));
     }
 
     private void Info(string title, string text) => ShowPanel(title, Labels.Ok, null, text);

@@ -47,6 +47,10 @@ try
     Click("知道了");
     TextBox PathBox(string format) => Controls<TextBox>().Single(t => t.Watermark == $"{format} 安装目录");
     Click("设置");
+    if (Controls<CheckBox>().Single(b => Equals(b.Content, Labels.AutoDownload)).IsChecked != true ||
+        !Controls<CheckBox>().Any(b => Equals(b.Content, Labels.Login)))
+        throw new Exception("Startup and native download choices");
+    Controls<CheckBox>().Single(b => Equals(b.Content, Labels.AutoDownload)).IsChecked = false;
     var vst = PathBox("VST3");
     var clap = PathBox("CLAP");
     if (vst.Text != LibraryStore.DefaultDirectory || clap.Text != PluginFormat.CLAP.DefaultPath())
@@ -59,6 +63,8 @@ try
     if (store.Targets().Length != 3 || store.Targets()[1].Directory != extra ||
         store.Targets()[2] != new InstallTarget(PluginFormat.CLAP, clap.Text!)) throw new Exception("Saved targets");
     Click("设置");
+    if (store.AutoDownload || Controls<CheckBox>().Single(b => Equals(b.Content, Labels.AutoDownload)).IsChecked != false)
+        throw new Exception("Manual release selection was not persisted");
     if (PathBox("VST3").Text != vst.Text || PathBox("CLAP").Text != clap.Text) throw new Exception("Reload paths");
     foreach (var box in Controls<CheckBox>()) box.IsChecked = false;
     Click("保存设置");
@@ -138,8 +144,8 @@ try
     Click("設定を保存");
     if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back from Japanese");
     window.Close();
-    File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/Multi-Compressor","hachysu/iriscope"]""");
-    store.SavePreferences([new(PluginFormat.VST3, true, [root.FullName])]);
+    File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/J-SONIC-KuoStereo","hachysu/iriscope"]""");
+    store.SavePreferences([new(PluginFormat.VST3, true, [root.FullName])], autoDownload: true);
     File.WriteAllText(Path.Combine(root.FullName, "Iriscope.vst3"), "test");
     store.RecordInstall(Repository.Parse("hachysu/iriscope"), "v1.0", root.FullName, ["Iriscope.vst3"]);
     var feed = new DemoFeed();
@@ -175,6 +181,12 @@ try
     if (first.Width < 380 || first.Height < 275 || first.Right > second.Left || first.Y != second.Y)
         throw new Exception($"Invalid two-column layout: {first}, {second}");
     Capture("aosp-main.png");
+    var extraPlatform = OperatingSystem.IsMacOS() ? "Win" : "Mac";
+    Click(extraPlatform);
+    if (Tiles().Length != 1 || Tiles()[0].DataContext is not PluginTileState { Name: "Kuo Stereo" })
+        throw new Exception("Filter releases by OS");
+    Click(extraPlatform);
+    if (Tiles().Length != 2) throw new Exception("Clear platform filter");
     Click(Labels.Settings);
     Capture("aosp-preferences.png");
     Click(Labels.Cancel);
@@ -197,7 +209,7 @@ try
     var search = Controls<TextBox>().Single(t => t.Watermark == Labels.Search);
     search.Text = "JAVELIN";
     WaitFor(() => Tiles().Length == 1);
-    if (Tiles()[0].DataContext is not PluginTileState { Name: "Multi-Compressor" }) throw new Exception("Author filter");
+    if (Tiles()[0].DataContext is not PluginTileState { Name: "Kuo Stereo" }) throw new Exception("Author filter");
     search.Text = "no results";
     WaitFor(() => Tiles().Length == 0);
     Click(Labels.ViewAll);
@@ -266,13 +278,14 @@ sealed class DemoFeed : HttpMessageHandler
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
         if (request.RequestUri.AbsolutePath.Contains("/releases/download/"))
             return FailDownload ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)) : HoldDownload(token);
-        bool suite = request.RequestUri.Segments[^2].TrimEnd('/') == "Multi-Compressor";
+        bool suite = request.RequestUri.Segments[^2].TrimEnd('/') == "J-SONIC-KuoStereo";
         var platform = OperatingSystem.IsMacOS() ? "macos-universal" : OperatingSystem.IsWindows() ? "win-x64" : "linux";
-        var version = suite ? "0.8.1" : "v1.1";
-        var size = suite ? 26020698 : 4576256;
+        var version = suite ? "0.8.5" : "v1.1";
+        var size = suite ? 2668158 : 4576256;
+        var extra = suite ? (OperatingSystem.IsMacOS() ? """,{"name":"Demo-win-x64.zip"}""" : """,{"name":"Demo-macOS.zip"}""") : "";
         return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
-            Content = new StringContent($$$"""[{"tag_name":"{{{version}}}","prerelease":{{{(suite ? "true" : "false")}}},"assets":[{"name":"Demo-{{{platform}}}-VST3.zip","size":{{{size}}}}]}]""")
+            Content = new StringContent($$$"""[{"tag_name":"{{{version}}}","assets":[{"name":"Demo-{{{platform}}}-VST3.zip","size":{{{size}}}}{{{extra}}}]}]""")
         });
     }
 

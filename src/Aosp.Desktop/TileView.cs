@@ -26,7 +26,7 @@ public sealed partial class LibraryWindow
             Spacing = 3,
             Margin = new(15, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { name, Text(tile.Author, 13, Dim) }
+            Children = { name, Columns("*,Auto", Text(tile.Author, 13, Dim), Text(tile.Platforms, 12, Link)) }
         });
         ToolTip.SetTip(identity, tile.Name + "  " + tile.Author);
 
@@ -144,7 +144,12 @@ public sealed partial class LibraryWindow
         if (!tile.CanAct) return;
         var plugin = tile.Plugin;
         if (plugin.Error != null || plugin.Release is not { } release) { _ = Refresh(); return; }
-        if (release.Asset == null) { Open(release.Url); return; }
+        if (tile.DownloadOnly is { } download)
+        {
+            Dialog(tile.Name, Text(Labels.DownloadOnly(download.Name), 14, wrap: true), Labels.DownloadApp, () => Open(download.Url));
+            return;
+        }
+        if (!tile.Supported) { Open(release.Url); return; }
         var directory = library.Directory;
         string action = tile.Updating ? Labels.Update : Labels.Install;
         string targets = string.Join("\n", release.Destinations.Where(d => d.Asset != null)

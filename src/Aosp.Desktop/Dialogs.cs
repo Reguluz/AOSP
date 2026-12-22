@@ -89,6 +89,7 @@ public sealed partial class LibraryWindow
         }, Labels.Subscribe, () =>
         {
             store.Add(Repository.Parse(input.Text ?? ""));
+            platform = ReleasePlatform.Unknown;
             search.Clear();
             selected = all;
             _ = Refresh();
@@ -136,7 +137,8 @@ public sealed partial class LibraryWindow
             ? Labels.AppUpdatePackage(asset.Name, asset.Size > 0 ? $"  ·  {asset.Size / 1048576d:0.#} MB" : "") : "";
         var prompt = Labels.AppUpdatePrompt(appUpdate.CurrentVersion, release.Version,
             release.Prerelease ? $"  ({Labels.Prerelease})" : "", package);
-        Dialog(Labels.AppUpdateTitle, Text(prompt, 14, wrap: true), Labels.OpenReleasePage, () => Open(release.Url));
+        Dialog(Labels.AppUpdateTitle, Text(prompt, 14, wrap: true), release.AppUpdateAction(library.AutoDownload),
+            () => Open(release.AppUpdateUrl(library.AutoDownload)));
     }
 
     private Control VersionSection(bool allowCheck)
@@ -146,7 +148,7 @@ public sealed partial class LibraryWindow
         var download = ButtonFor(Labels.OpenReleasePage, () =>
         {
             if (appUpdate.LatestRelease is not { } release) return;
-            try { Open(release.Url); } catch (Exception ex) { info.Text = ex.Message; }
+            try { Open(release.AppUpdateUrl(library.AutoDownload)); } catch (Exception ex) { info.Text = ex.Message; }
         }, accent: true);
         var checkApp = ButtonFor(Labels.Check, () => _ = appUpdate.CheckAsync(lifetime.Token, true));
         checkApp.IsVisible = allowCheck;
@@ -156,6 +158,7 @@ public sealed partial class LibraryWindow
             checkApp.IsEnabled = !appUpdate.Checking;
             checkApp.Content = appUpdate.Checking ? Labels.Checking : Labels.Check;
             download.IsVisible = appUpdate.HasUpdate;
+            download.Content = appUpdate.LatestRelease?.AppUpdateAction(library.AutoDownload);
             info.Foreground = appUpdate.Error != null ? Warning : appUpdate.HasUpdate ? Link : Dim;
             info.Text = appUpdate.Checking ? Labels.CheckingAppUpdate
                 : appUpdate.Error != null ? Labels.AppUpdateCheckFailed(appUpdate.Error)
@@ -187,13 +190,18 @@ public sealed partial class LibraryWindow
     {
         var fields = new List<Func<FormatPreference>>();
         var language = new ComboBox { ItemsSource = Labels.Languages, SelectedIndex = Labels.LanguageIndex, Width = 150 };
+        var originalStartup = LoginStartup.Enabled;
+        var startup = new CheckBox { Content = Labels.Login, IsChecked = originalStartup };
+        var autoDownload = new CheckBox { Content = Labels.AutoDownload, IsChecked = store.AutoDownload };
         var panel = new StackPanel
         {
             Spacing = 10,
             Children =
-        {
-            Columns("*,Auto",Text(Labels.LanguageField),language),Text(Labels.FolderHint,12,Dim,true)
-        }
+            {
+                Columns("*,Auto", Text(Labels.LanguageField), language),
+                startup, autoDownload, Text(Labels.DownloadHint, 12, Dim, true), new Separator(),
+                Text(Labels.FolderHint, 12, Dim, true)
+            }
         };
         foreach (var preference in store.Preferences())
         {
@@ -219,8 +227,6 @@ public sealed partial class LibraryWindow
             fields.Add(() => FormatPreference.FromText(format, enabled.IsChecked == true, paths.Text));
         }
         panel.Children.Add(new Separator());
-        var startup = new CheckBox { Content = Labels.Login, IsChecked = MacLogin.Enabled };
-        if (tray != null) panel.Children.Add(startup);
         panel.Children.Add(Text(tray == null ? Labels.AutoCheck : Labels.Interval, 12, Dim, true));
         panel.Children.Add(Text(Labels.Downloads(PluginInstaller.DownloadsDirectory), 12, Dim, true));
         panel.Children.Add(new Separator());
@@ -229,12 +235,12 @@ public sealed partial class LibraryWindow
         {
             if (library.HasPendingInstalls) throw new InvalidOperationException(Labels.Pending);
             var selectedLanguage = Labels.LanguageFromIndex(language.SelectedIndex);
-            store.SavePreferences(fields.Select(field => field()), selectedLanguage);
+            store.SavePreferences(fields.Select(field => field()), selectedLanguage, autoDownload.IsChecked == true);
             Labels.Use(selectedLanguage);
             ApplyLanguage();
             Render();
             _ = Refresh();
-            if (tray != null && startup.IsChecked != MacLogin.Enabled) MacLogin.Set(startup.IsChecked == true);
+            if (startup.IsChecked != originalStartup) LoginStartup.Enabled = startup.IsChecked == true;
         }, preferences: true);
     }
 }

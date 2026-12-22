@@ -137,6 +137,20 @@ public sealed class AppUpdateChecker(
 {
     public static readonly Repository DefaultRepository = new("Reguluz", "AOSP");
 
+    internal static ReleaseAsset? SelectPackage(IEnumerable<ReleaseAsset> assets, string tag, ReleasePlatform os, bool arm)
+    {
+        string arch = arm ? "arm64" : "x64";
+        string? suffix = os switch
+        {
+            ReleasePlatform.Win => $"win-{arch}.zip",
+            ReleasePlatform.Mac => $"macos-{arch}.zip",
+            ReleasePlatform.Linux => $"linux-{arch}.tar.gz",
+            _ => null
+        };
+        string name = $"AOSP-v{AppVersion.Clean(tag)}-{suffix}";
+        return suffix == null ? null : assets.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
     public Repository Repository { get; } = repository ?? DefaultRepository;
     public string CurrentVersion { get; } = AppVersion.Clean(currentVersion);
     public PluginRelease? LatestRelease { get; private set; }

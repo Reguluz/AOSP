@@ -30,14 +30,21 @@ public static class LiveSmoke
             store.InstallDirectory = plugins;
             var library = new PluginLibrary(store, releases.GetLatestAsync);
             await library.CheckAsync(timeout.Token);
-            if (library.Plugins.Count != 2 || library.Plugins.Any(p => p.Error != null || p.Release?.Asset == null || p.LocalVersion != null))
-                throw new Exception("Cannot install both default repositories from a fresh directory.");
-            Task<string[][]> InstallBoth() => Task.WhenAll(library.Plugins.Select(p =>
+            foreach (var p in library.Plugins)
+                Console.WriteLine($"{p.Repository.Key}  {p.Release?.Platforms}  {p.Error ?? p.Release?.Asset?.Name ?? "manual"}");
+            if (library.Plugins.Count != 14 || library.Plugins.Any(p => p.Error != null || p.Release == null || p.LocalVersion != null))
+                throw new Exception("Cannot check the default repositories from a fresh directory.");
+            var available = library.Plugins.Where(p => p.Release!.Asset != null).ToArray();
+            if (OperatingSystem.IsWindows() && available.Length != 14 ||
+                OperatingSystem.IsMacOS() && available.Length != 13 ||
+                available.Any(p => (p.Release!.Platforms & ReleasePackage.Current) == 0))
+                throw new Exception("Unexpected platform selection.");
+            Task<string[][]> InstallAvailable() => Task.WhenAll(available.Select(p =>
                 library.InstallAsync(installer, p, p.Release!, plugins, timeout.Token)));
-            var installed = await InstallBoth();
+            var installed = await InstallAvailable();
             var baseline = new Dictionary<string, (string Path, byte[] Hash)>();
             var unmanagedStore = new LibraryStore(Path.Combine(root, "probe"), root);
-            foreach (var (plugin, names) in library.Plugins.Zip(installed))
+            foreach (var (plugin, names) in available.Zip(installed))
             {
                 var repo = plugin.Repository;
                 var release = plugin.Release!;
@@ -51,19 +58,18 @@ public static class LiveSmoke
 
                 // Simulate an outdated local binary in the isolated test directory. Confirm
                 // the second installation actually replaces it, even for a nested bundle.
-                var binary = Path.Combine(plugins, names.First());
-                if (Directory.Exists(binary))
-                    binary = Path.Combine(binary, "Contents", "x86_64-win", names.First());
+                if (names.Length != 1) throw new Exception("Expected one bundle per subscription.");
+                var binary = PluginVersion.FindBinary(plugins, names.Single())!.FullName;
                 baseline[repo.Key] = (binary, Hash(binary));
                 File.WriteAllText(binary, "fixture");
                 store.RecordInstall(repo, "0.0.0-test", plugins, names);
             }
             await library.CheckAsync(timeout.Token);
-            if (library.Plugins.Any(p => !p.HasUpdate)) throw new Exception("Failed to detect outdated installations.");
-            var updated = await InstallBoth();
-            for (int i = 0; i < library.Plugins.Count; i++)
+            if (available.Any(p => !p.HasUpdate)) throw new Exception("Failed to detect outdated installations.");
+            var updated = await InstallAvailable();
+            for (int i = 0; i < available.Length; i++)
             {
-                var plugin = library.Plugins[i];
+                var plugin = available[i];
                 var (binary, hash) = baseline[plugin.Repository.Key];
                 if (!installed[i].ToHashSet().SetEquals(updated[i]) || !hash.SequenceEqual(Hash(binary)) || plugin.HasUpdate
                     || new LibraryStore(config, root).GetLocalVersion(plugin.Repository, plugins) != plugin.Release!.Version)
