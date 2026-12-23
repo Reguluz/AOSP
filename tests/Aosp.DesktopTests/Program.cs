@@ -8,6 +8,12 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+if (args is ["--native-rendering"] or ["--native-rendering", "--software"])
+{
+    NativeRenderingTests.Run(software: args.Contains("--software"));
+    return;
+}
+
 AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions
 { UseHeadlessDrawing = false }).SetupWithoutStarting();
 var root = Directory.CreateTempSubdirectory("aosp-ui-");

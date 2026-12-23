@@ -64,6 +64,11 @@ jobs:
         run: |
           dotnet run --project tests/Aosp.Tests
           dotnet run --project tests/Aosp.DesktopTests
+      - name: Verify macOS native rendering without resizing
+        timeout-minutes: 5
+        run: |
+          dotnet run --project tests/Aosp.DesktopTests -- --native-rendering
+          dotnet run --project tests/Aosp.DesktopTests -- --native-rendering --software
       - name: Package macOS arm64 & x64
         run: |
           python3 scripts/package-release.py --targets macos-arm64 macos-x64 --output dist-release --version "$PACKAGE_VERSION"

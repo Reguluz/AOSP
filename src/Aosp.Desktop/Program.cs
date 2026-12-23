@@ -10,7 +10,16 @@ public sealed class App : Application
 {
     [STAThread]
     public static void Main(string[] args) =>
-        AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UsePlatformDetect()
+        .With(new AvaloniaNativePlatformOptions
+        {
+            // Bypass the suspected OpenGL presentation issue on macOS. Retain
+            // software rendering for devices where Metal cannot initialize.
+            RenderingMode = [AvaloniaNativeRenderingMode.Metal, AvaloniaNativeRenderingMode.Software]
+        });
 
     public override void Initialize() => Styles.Add(new FluentTheme());
 
