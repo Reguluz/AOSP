@@ -261,11 +261,15 @@
     </Grid>
     <Grid Grid.Row="2">
         <ScrollViewer x:Name="Scroll" Margin="22,0,2,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl x:Name="Items" Margin="0,0,8,0" VerticalAlignment="Top">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns,RelativeSource={RelativeSource AncestorType=Window}}"/></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
+            <StackPanel>
+                <Button x:Name="SuiteButton" Click="ToggleSuite" Visibility="Collapsed" Margin="0,0,20,12"
+                        Height="44" HorizontalContentAlignment="Left" Background="{StaticResource Panel}"/>
+                <ItemsControl x:Name="Items" Margin="0,0,8,0" VerticalAlignment="Top">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns,RelativeSource={RelativeSource AncestorType=Window}}"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
         </ScrollViewer>
         <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
             <TextBlock x:Name="EmptyIcon" Text="&#xE8F1;" Style="{StaticResource Symbol}" HorizontalAlignment="Center" FontSize="28" Foreground="{StaticResource Dim}"/>

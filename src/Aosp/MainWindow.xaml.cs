@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private PluginLibrary Library => app.Library;
     private AppUpdateChecker AppUpdate => app.AppUpdate;
     private readonly Dictionary<PluginStatus, PluginTile> tiles = [];
+    private readonly SuiteView suite = new();
     private Button selected;
     private Button? platform;
     private bool compact;
@@ -151,20 +152,27 @@ public partial class MainWindow : Window
         Refilter();
     }
 
+    private void ToggleSuite(object sender, RoutedEventArgs e)
+    {
+        suite.Toggle();
+        Refilter();
+    }
+
     private void Refilter()
     {
         var query = Search.Text.Trim();
         var os = platform == Win ? ReleasePlatform.Win : platform == Mac ? ReleasePlatform.Mac :
             platform == Linux ? ReleasePlatform.Linux : ReleasePlatform.Unknown;
-        var matches = Library.Plugins.Where(p =>
-                (selected == All || (selected == Installed ? p.LocalVersion != null : p.HasUpdate)) &&
-                tiles[p].Matches(query, os))
-            .Select(p => tiles[p]).ToList();
+        var candidates = Library.Plugins.Where(p => selected == All ||
+            (selected == Installed ? p.LocalVersion != null : p.HasUpdate)).Select(p => tiles[p]);
+        var matches = suite.Filter(candidates, query, os, selected == All);
+        SuiteButton.Content = suite.Header;
+        SuiteButton.Visibility = suite.Header == null ? Visibility.Collapsed : Visibility.Visible;
         if (Items.ItemsSource is not List<PluginTile> old || !old.SequenceEqual(matches))
             Items.ItemsSource = matches;
         Placeholder.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearSearch.Visibility = Search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = matches.Count == 0 && suite.Header == null ? Visibility.Visible : Visibility.Collapsed;
         if (Library.ConfigurationError != null)
         {
             EmptyText.Text = Labels.BadConfig;

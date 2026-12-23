@@ -270,6 +270,26 @@ try
     Capture("aosp-preferences-en.png");
     Click(Labels.Cancel);
     window.Close();
+    // Use the bundled subscriptions to cover the full suite next to a standalone plugin.
+    File.Delete(store.SubscriptionsPath);
+    window = new LibraryWindow(store, new DemoFeed());
+    window.Show();
+    Button? SuiteRow() => Controls<Button>().SingleOrDefault(b =>
+        b.IsEffectivelyVisible && b.Content is string title && title.Contains("J-SONIC"));
+    WaitFor(() => SuiteRow() != null && Tiles().Length == 1);
+    if (Tiles()[0].DataContext is not PluginTileState { Name: "Iriscope" } ||
+        !SuiteRow()!.Content!.ToString()!.Contains(Labels.SuiteCount(13))) throw new Exception("Suite summary");
+    Click((string)SuiteRow()!.Content!);
+    WaitFor(() => Tiles().Length == 14);
+    Click(Labels.Rows);
+    if (Tiles().Length != 14) throw new Exception("Expanded suite in list mode");
+    Click((string)SuiteRow()!.Content!);
+    search = Controls<TextBox>().Single(t => t.Watermark == Labels.Search);
+    search.Text = "Kuo";
+    WaitFor(() => SuiteRow() == null && Tiles().Length == 2);
+    search.Text = "";
+    WaitFor(() => SuiteRow() != null && Tiles().Length == 1);
+    window.Close();
     Console.WriteLine("PASS DesktopTests");
 }
 finally { root.Delete(true); }

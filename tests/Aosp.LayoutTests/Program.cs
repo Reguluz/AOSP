@@ -151,6 +151,13 @@ internal static class Program
             }).Task.Unwrap();
             Dispatcher.PushFrame(frame);
             test.GetAwaiter().GetResult();
+            File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/J-SONIC-KuoStereo","javelinmaxx/J-SONIC-KuoVelvet"]""");
+            Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
+            window.Render();
+            if (window.SuiteButton.Visibility != Visibility.Visible || window.Items.HasItems ||
+                window.Empty.Visibility == Visibility.Visible) throw new Exception("Collapsed suite-only library");
+            window.SuiteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Items.Items.Count != 2) throw new Exception("Expand suite");
             Console.WriteLine("PASS WPF layout, update, queue and cancel controls");
         }
         finally { root.Delete(true); }
