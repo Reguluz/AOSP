@@ -24,6 +24,7 @@ public sealed partial class LibraryWindow : Window
     private readonly Dictionary<PluginStatus, DesktopTile> tiles = [];
     private readonly Grid root = new();
     private readonly Grid main = new() { RowDefinitions = new("52,78,*,52,34") };
+    private readonly DesktopTile suiteCard;
     private readonly UniformGrid items = new() { Columns = 2, VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer scroll = new() { Margin = new(22, 0, 10, 0) };
     private readonly TextBox search = new()
@@ -152,6 +153,7 @@ public sealed partial class LibraryWindow : Window
         var toolbar = Columns("Auto,*,Auto", Row([all, installed, updates, check, .. platforms.Keys]), slot, Row(cards, rows, add));
         toolbar.Margin = new(22, 0);
         AddRow(1, toolbar);
+        suiteCard = SuiteView.Card(p => new DesktopTile(p, library));
         scroll.Content = items;
         emptyAction = ButtonFor("", EmptyClick);
         emptyAction.HorizontalAlignment = HorizontalAlignment.Center;
@@ -307,21 +309,22 @@ public sealed partial class LibraryWindow : Window
     {
         var query = search.Text?.Trim() ?? "";
         clear.IsVisible = search.Text?.Length > 0;
+        var candidates = library.Plugins.Where(p => selected == all ||
+            (selected == installed ? p.LocalVersion != null : p.HasUpdate)).Select(p => tiles[p]);
+        var matches = SuiteView.Filter(candidates, query, platform, selected == all, suiteCard);
         var index = 0;
-        foreach (var plugin in library.Plugins)
-            if ((selected == all || (selected == installed ? plugin.LocalVersion != null : plugin.HasUpdate))
-                && tiles[plugin].Matches(query, platform))
+        foreach (var tile in matches)
+        {
+            var view = tile.View(TileView);
+            if (index == items.Children.Count) items.Children.Add(view);
+            else if (items.Children[index] != view)
             {
-                var view = tiles[plugin].View(TileView);
-                if (index == items.Children.Count) items.Children.Add(view);
-                else if (items.Children[index] != view)
-                {
-                    // An existing card can move earlier after filtering.
-                    items.Children.Remove(view);
-                    items.Children.Insert(index, view);
-                }
-                index++;
+                // An existing card can move earlier after filtering.
+                items.Children.Remove(view);
+                items.Children.Insert(index, view);
             }
+            index++;
+        }
         while (items.Children.Count > index) items.Children.RemoveAt(items.Children.Count - 1);
         empty.IsVisible = items.Children.Count == 0;
         emptyText.Text = library.ConfigurationError != null ? Labels.BadConfig :

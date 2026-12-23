@@ -24,9 +24,9 @@ public sealed partial class LibraryWindow
         return body;
     }
 
-    private void Dialog(string title, Control body, string accept, Action? confirm = null, bool preferences = false)
+    private Button? Dialog(string title, Control body, string accept, Action? confirm = null, bool preferences = false)
     {
-        if (overlay != null) return;
+        if (overlay != null) return null;
         previous = FocusManager?.GetFocusedElement();
         var error = Text("", 13, Warning, true);
         error.IsVisible = false;
@@ -75,6 +75,7 @@ public sealed partial class LibraryWindow
         root.Children.Add(overlay);
         main.IsHitTestVisible = false;
         (confirm != null && !preferences ? cancel : ok).Focus();
+        return ok;
     }
 
     private void Dismiss()

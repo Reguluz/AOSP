@@ -28,7 +28,7 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
     private readonly ConcurrentDictionary<string, Snapshot> cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private DateTimeOffset apiRetryAt;
-    private (string Tag, ApiAsset[] Assets, DateTimeOffset Fetched)? suite;
+    private readonly ConcurrentDictionary<string, (ApiAsset[] Assets, DateTimeOffset Fetched)> suiteTags = new();
 
     private string? AppPackageSuffix { get; init; }
 
@@ -224,11 +224,15 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
         var prefix = JSonic.ArchivePrefix(repo);
         string baseUrl = $"{JSonic.Suite.Url}/releases/download/{Uri.EscapeDataString(tag)}/";
         if (!body.Contains(baseUrl + prefix, StringComparison.OrdinalIgnoreCase)) return assets;
-        if (suite is not { } cached || cached.Tag != tag || DateTimeOffset.UtcNow - cached.Fetched >= TimeSpan.FromHours(1))
+        // Members can pin different versions in the same library refresh.
+        var cutoff = DateTimeOffset.UtcNow.AddHours(-1);
+        if (!suiteTags.TryGetValue(tag, out var cached) || cached.Fetched <= cutoff)
         {
+            foreach (var entry in suiteTags)
+                if (entry.Value.Fetched <= cutoff) suiteTags.TryRemove(entry.Key, out _);
             var files = await ReadSuiteAssetsAsync(tag, ct);
-            cached = (tag, files, DateTimeOffset.UtcNow);
-            suite = cached;
+            cached = (files, DateTimeOffset.UtcNow);
+            suiteTags[tag] = cached;
         }
         return cached.Assets.Where(a => a.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(a => a with { Download = baseUrl + Uri.EscapeDataString(a.Name) })

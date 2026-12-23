@@ -104,6 +104,8 @@ public static class ReleaseTests
                      {"name":"{{win}}","size":4,"digest":"sha256:win"},{"name":"J-Sonic-ANG-0.8.5-Linux-VST3.zip"}]}
                     """);
             },
+            _ => Response($$"""[{"tag_name":"0.8.6","body":"[New]({{root.Replace("0.8.5", "0.8.6")}}J-Sonic-KuoStereo-Linux-VST3.zip)"}]"""),
+            _ => Response("""{"tag_name":"0.8.6","assets":[{"name":"J-Sonic-KuoStereo-Linux-VST3.zip"}]}"""),
             _ => Response($$"""[{"tag_name":"0.8.5","body":"[Linux]({{root}}{{other}})"}]"""),
             _ => Response($$"""[{"tag_name":"0.9","body":"[Wrong version]({{root}}{{win}}) [Other](https://example.org/plugin.zip)"}]"""));
         var client = new ReleaseClient(http);
@@ -113,9 +115,11 @@ public static class ReleaseTests
         if (OperatingSystem.IsMacOS()) Check(ang.Asset is { Size: 5, Digest: "sha256:mac" } && ang.Asset.Url == root + mac &&
             ang.Available![PluginFormat.AU]?.Url == ang.Asset.Url, "Suite shared AU asset");
         if (OperatingSystem.IsLinux()) Check(ang.Asset == null, "No Linux package for ANG");
+        var stereo = await client.GetLatestAsync(Repository.Parse("javelinmaxx/J-SONIC-KuoStereo"), default);
+        Check(stereo.Platforms == ReleasePlatform.Linux, "Resolve a second suite tag");
         var tan = await client.GetLatestAsync(Repository.Parse("javelinmaxx/J-SONIC-TanTransient"), default);
         Check(tan.Platforms == ReleasePlatform.Linux, "Shared suite metadata cached across repositories");
-        var wrong = await client.GetLatestAsync(Repository.Parse("javelinmaxx/J-SONIC-KuoStereo"), default);
+        var wrong = await client.GetLatestAsync(Repository.Parse("javelinmaxx/J-SONIC-KuoVelvet"), default);
         Check(wrong.Asset == null && wrong.DownloadOnly == null, "No cross-tag or arbitrary links");
     }
 

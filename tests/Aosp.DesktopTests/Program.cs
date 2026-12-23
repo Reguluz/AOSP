@@ -270,6 +270,65 @@ try
     Capture("aosp-preferences-en.png");
     Click(Labels.Cancel);
     window.Close();
+    // Use the bundled subscriptions to cover the full suite next to a standalone plugin.
+    File.Delete(store.SubscriptionsPath);
+    File.WriteAllText(Path.Combine(root.FullName, "Kuo Velvet.vst3"), "test");
+    store.RecordInstall(Repository.Parse("javelinmaxx/J-SONIC-KuoVelvet"), "0.8.4", root.FullName, ["Kuo Velvet.vst3"]);
+    window = new LibraryWindow(store, new DemoFeed());
+    window.Show();
+    bool SuiteReady() => Tiles().Length == 2 && Tiles()[0].DataContext is PluginTileState
+        { Suite.Members.Count: 13, CanAct: true } && Tiles()[1].DataContext is PluginTileState { Name: "Iriscope", CanAct: true };
+    WaitFor(SuiteReady);
+    WaitFor(() => Tiles()[0].DataContext is PluginTileState { Updating: true, Suite.UpdateCount: 1 });
+    if (!Controls<Button>().Any(b => Equals(b.Content, Labels.UpdateCount(2))))
+        throw new Exception("Expected one suite and one standalone update");
+    Capture("suite-card.png");
+    Click(Labels.Expand);
+    var checks = Controls<CheckBox>();
+    var review = Controls<Button>().Single(b => Equals(b.Content, Labels.ReviewSelected));
+    if (checks.Length != 13 || review.IsEnabled || checks.Any(c => c.IsChecked == true))
+        throw new Exception("Expected 13 unselected suite members");
+    if (!Equals(checks[0].Content, "Kuo Velvet") ||
+        !Controls<TextBlock>().Any(t => t.Text == "0.8.4 → 0.8.5"))
+        throw new Exception("Expected outdated member first with version change");
+    checks[0].IsChecked = true;
+    Capture("suite-checklist.png");
+    Click(Labels.ReviewSelected);
+    if (!Controls<Button>().Any(b => Equals(b.Content, Labels.UpdateSelected)))
+        throw new Exception("Expected update-only confirmation");
+    Click(Labels.Cancel);
+    Click(Labels.Expand);
+    checks = Controls<CheckBox>();
+    review = Controls<Button>().Single(b => Equals(b.Content, Labels.ReviewSelected));
+    checks[0].IsChecked = checks[1].IsChecked = checks[2].IsChecked = true;
+    checks[2].IsChecked = false;
+    if (!review.IsEnabled) throw new Exception("Review disabled");
+    Click(Labels.ReviewSelected);
+    CheckDialogLayout();
+    string prompt = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));
+    if (!prompt.Contains("ANG Vocal Tuner") || !prompt.Contains("Kuo Velvet") || prompt.Contains("Kuo Stereo") ||
+        !prompt.Contains(root.FullName)) throw new Exception("Incorrect suite confirmation");
+    Click(Labels.InstallSelected);
+    WaitFor(() => Controls<ProgressBar>().Length == 2);
+    var transfers = Tiles().Where(b => b.DataContext is PluginTileState { Busy: true }).ToArray();
+    if (!transfers.Select(b => ((PluginTileState)b.DataContext!).Name).SequenceEqual(["ANG Vocal Tuner", "Kuo Velvet"]))
+        throw new Exception("Wrong suite members queued");
+    foreach (var view in transfers.Reverse())
+    {
+        var stop = view.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Labels.Cancel));
+        stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+    WaitFor(SuiteReady);
+    Click(Labels.Rows);
+    Click(Labels.Expand);
+    Click(Labels.Cancel);
+    search = Controls<TextBox>().Single(t => t.Watermark == Labels.Search);
+    search.Text = "Kuo";
+    WaitFor(() => Tiles().Length == 2 && Tiles().All(t => t.DataContext is PluginTileState { Suite: null }));
+    search.Text = "";
+    WaitFor(SuiteReady);
+    window.Close();
     Console.WriteLine("PASS DesktopTests");
 }
 finally { root.Delete(true); }
@@ -301,7 +360,7 @@ sealed class DemoFeed : HttpMessageHandler
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
         if (request.RequestUri.AbsolutePath.Contains("/releases/download/"))
             return FailDownload ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)) : HoldDownload(token);
-        bool suite = request.RequestUri.Segments[^2].TrimEnd('/') == "J-SONIC-KuoStereo";
+        bool suite = request.RequestUri.Segments[^2].TrimEnd('/').StartsWith("J-SONIC-");
         var platform = OperatingSystem.IsMacOS() ? "macos-universal" : OperatingSystem.IsWindows() ? "win-x64" : "linux";
         var version = suite ? "0.8.5" : "v1.1";
         var size = suite ? 2668158 : 4576256;

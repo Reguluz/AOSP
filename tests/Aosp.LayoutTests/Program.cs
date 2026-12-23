@@ -151,6 +151,26 @@ internal static class Program
             }).Task.Unwrap();
             Dispatcher.PushFrame(frame);
             test.GetAwaiter().GetResult();
+            File.WriteAllText(Path.Combine(root.FullName, "Kuo Stereo.vst3"), "test");
+            store.RecordInstall(Repository.Parse("javelinmaxx/J-SONIC-KuoStereo"), "0.8.4", root.FullName, ["Kuo Stereo.vst3"]);
+            File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/J-SONIC-KuoVelvet","javelinmaxx/J-SONIC-KuoStereo"]""");
+            Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
+            window.Render();
+            if (window.Items.Items.Count != 1 || window.Items.Items[0] is not PluginTile { IsSuiteCard: true, Updating: true })
+                throw new Exception("Expected one suite card");
+            window.Frame.Measure(new Size(812, 460));
+            window.Frame.Arrange(new Rect(0, 0, 812, 460));
+            window.Frame.UpdateLayout();
+            Buttons(window.Items).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == Labels.Expand)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var checks = window.SuitePanel.Children.OfType<DockPanel>().SelectMany(row => row.Children.OfType<CheckBox>()).ToArray();
+            if (checks.Length != 2 || window.AcceptButton.IsEnabled) throw new Exception("Suite checklist");
+            checks[0].IsChecked = true;
+            checks[0].RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            window.AcceptButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!Equals(window.AcceptButton.Content, Labels.UpdateSelected) || !window.Message.Text.Contains("0.8.4 → 0.8.5") ||
+                !window.Message.Text.Contains("Kuo Stereo") || window.Message.Text.Contains("Kuo Velvet"))
+                throw new Exception("Wrong suite selection");
             Console.WriteLine("PASS WPF layout, update, queue and cancel controls");
         }
         finally { root.Delete(true); }
