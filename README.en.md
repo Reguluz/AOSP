@@ -30,7 +30,7 @@ This exception applies only to AOSP. Stop if macOS says the app is damaged or wi
 
 **Upgrading from an earlier version?** Quit AOSP first and keep your existing `subscriptions.json` on Windows. AOSP replaces the old Multi-Compressor or J-SONIC-Processor-Suite entry with 13 individual repositories, preserving other subscriptions and skipping duplicates. You can then unsubscribe from each plugin separately.
 
-In **All**, two or more J-SONIC plugins share a single collapsed row. Expand it to manage each plugin, or search by name. **Installed** and **Updates** show individual matches.
+In **All**, two or more J-SONIC subscriptions share one suite card. Click **Expand**, tick the plugins you want, then choose **Review selected** to check the files and destinations before installing. Unchecked plugins stay unchanged. Search, **Installed** and **Updates** still show individual plugins.
 
 ## Default Plugin Credits
 

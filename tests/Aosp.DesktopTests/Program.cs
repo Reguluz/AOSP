@@ -274,21 +274,44 @@ try
     File.Delete(store.SubscriptionsPath);
     window = new LibraryWindow(store, new DemoFeed());
     window.Show();
-    Button? SuiteRow() => Controls<Button>().SingleOrDefault(b =>
-        b.IsEffectivelyVisible && b.Content is string title && title.Contains("J-SONIC"));
-    WaitFor(() => SuiteRow() != null && Tiles().Length == 1);
-    if (Tiles()[0].DataContext is not PluginTileState { Name: "Iriscope" } ||
-        !SuiteRow()!.Content!.ToString()!.Contains(Labels.SuiteCount(13))) throw new Exception("Suite summary");
-    Click((string)SuiteRow()!.Content!);
-    WaitFor(() => Tiles().Length == 14);
+    bool SuiteReady() => Tiles().Length == 2 && Tiles()[0].DataContext is PluginTileState
+        { Suite.Members.Count: 13, CanAct: true } && Tiles()[1].DataContext is PluginTileState { Name: "Iriscope", CanAct: true };
+    WaitFor(SuiteReady);
+    Capture("suite-card.png");
+    Click(Labels.Expand);
+    var checks = Controls<CheckBox>();
+    var review = Controls<Button>().Single(b => Equals(b.Content, Labels.ReviewSelected));
+    if (checks.Length != 13 || review.IsEnabled || checks.Any(c => c.IsChecked == true))
+        throw new Exception("Expected 13 unselected suite members");
+    checks[0].IsChecked = checks[1].IsChecked = checks[2].IsChecked = true;
+    checks[1].IsChecked = false;
+    if (!review.IsEnabled) throw new Exception("Review disabled");
+    Capture("suite-checklist.png");
+    Click(Labels.ReviewSelected);
+    CheckDialogLayout();
+    string prompt = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));
+    if (!prompt.Contains("ANG Vocal Tuner") || !prompt.Contains("Kuo Velvet") || prompt.Contains("Kuo Stereo") ||
+        !prompt.Contains(root.FullName)) throw new Exception("Incorrect suite confirmation");
+    Click(Labels.InstallSelected);
+    WaitFor(() => Controls<ProgressBar>().Length == 2);
+    var transfers = Tiles().Where(b => b.DataContext is PluginTileState { Busy: true }).ToArray();
+    if (!transfers.Select(b => ((PluginTileState)b.DataContext!).Name).SequenceEqual(["ANG Vocal Tuner", "Kuo Velvet"]))
+        throw new Exception("Wrong suite members queued");
+    foreach (var view in transfers.Reverse())
+    {
+        var stop = view.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Labels.Cancel));
+        stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+    WaitFor(SuiteReady);
     Click(Labels.Rows);
-    if (Tiles().Length != 14) throw new Exception("Expanded suite in list mode");
-    Click((string)SuiteRow()!.Content!);
+    Click(Labels.Expand);
+    Click(Labels.Cancel);
     search = Controls<TextBox>().Single(t => t.Watermark == Labels.Search);
     search.Text = "Kuo";
-    WaitFor(() => SuiteRow() == null && Tiles().Length == 2);
+    WaitFor(() => Tiles().Length == 2 && Tiles().All(t => t.DataContext is PluginTileState { Suite: null }));
     search.Text = "";
-    WaitFor(() => SuiteRow() != null && Tiles().Length == 1);
+    WaitFor(SuiteReady);
     window.Close();
     Console.WriteLine("PASS DesktopTests");
 }
@@ -321,7 +344,7 @@ sealed class DemoFeed : HttpMessageHandler
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
         if (request.RequestUri.AbsolutePath.Contains("/releases/download/"))
             return FailDownload ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)) : HoldDownload(token);
-        bool suite = request.RequestUri.Segments[^2].TrimEnd('/') == "J-SONIC-KuoStereo";
+        bool suite = request.RequestUri.Segments[^2].TrimEnd('/').StartsWith("J-SONIC-");
         var platform = OperatingSystem.IsMacOS() ? "macos-universal" : OperatingSystem.IsWindows() ? "win-x64" : "linux";
         var version = suite ? "0.8.5" : "v1.1";
         var size = suite ? 2668158 : 4576256;

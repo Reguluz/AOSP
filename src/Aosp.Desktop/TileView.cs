@@ -88,6 +88,15 @@ public sealed partial class LibraryWindow
 
     private Grid TileActions(DesktopTile tile)
     {
+        if (tile.Suite != null)
+        {
+            var expand = ButtonFor(Labels.Expand, ShowSuite);
+            expand.HorizontalAlignment = HorizontalAlignment.Stretch;
+            expand.Background = Ink;
+            expand.Foreground = BaseColor;
+            expand.IsEnabled = tile.CanAct;
+            return Columns("*", expand);
+        }
         if (tile.Busy)
         {
             var cancel = ButtonFor(Labels.Cancel, () => library.Cancel(tile.Plugin));
@@ -137,6 +146,42 @@ public sealed partial class LibraryWindow
         };
         remove.Margin = new(8, 0, 0, 0);
         return Columns("*,Auto", action, remove);
+    }
+
+    private void ShowSuite()
+    {
+        var rows = new StackPanel { Spacing = 4 };
+        var choices = new Dictionary<CheckBox, DesktopTile>();
+        Button? review = null;
+        foreach (var member in suiteCard.Suite!.Members.Cast<DesktopTile>())
+        {
+            var check = new CheckBox { Content = member.Name, IsEnabled = member.Selectable };
+            choices.Add(check, member);
+            check.IsCheckedChanged += (_, _) =>
+            {
+                if (review != null) review.IsEnabled = choices.Keys.Any(c => c.IsChecked == true);
+            };
+            var link = ButtonFor("↗︎", () => Open(member.Plugin.Release?.Url ?? member.Plugin.Repository.Url), true);
+            link.Width = 32;
+            Hint(link, Labels.ViewRelease + " · " + member.Name);
+            var version = Text(member.Latest, 12, Dim);
+            ToolTip.SetTip(version, member.Latest);
+            var state = Text(member.ChoiceState, 12, member.Selectable ? Link : Dim);
+            ToolTip.SetTip(state, member.Detail);
+            rows.Children.Add(Columns("*,90,100,Auto", check, version, state, link));
+        }
+        review = Dialog(suiteCard.Name, rows, Labels.ReviewSelected, () =>
+        {
+            var jobs = SuiteView.Selection(choices.Where(c => c.Key.IsChecked == true).Select(c => c.Value));
+            var directory = library.Directory;
+            var prompt = SuiteView.Prompt(jobs.Select(j => j.Tile));
+            Dismiss();
+            Dialog(suiteCard.Name, DialogText(prompt), Labels.InstallSelected, () =>
+            {
+                foreach (var job in jobs) _ = Install(job.Tile, job.Release, directory);
+            });
+        });
+        if (review != null) review.IsEnabled = false;
     }
 
     private void Act(DesktopTile tile)

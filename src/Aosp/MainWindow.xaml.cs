@@ -23,7 +23,7 @@ public partial class MainWindow : Window
     private PluginLibrary Library => app.Library;
     private AppUpdateChecker AppUpdate => app.AppUpdate;
     private readonly Dictionary<PluginStatus, PluginTile> tiles = [];
-    private readonly SuiteView suite = new();
+    private readonly PluginTile suiteCard;
     private Button selected;
     private Button? platform;
     private bool compact;
@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     public MainWindow(App app)
     {
         this.app = app;
+        suiteCard = SuiteView.Card(p => new PluginTile(p, Library, app.Http));
         InitializeComponent();
         ApplyLanguage();
         selected = All;
@@ -152,12 +153,6 @@ public partial class MainWindow : Window
         Refilter();
     }
 
-    private void ToggleSuite(object sender, RoutedEventArgs e)
-    {
-        suite.Toggle();
-        Refilter();
-    }
-
     private void Refilter()
     {
         var query = Search.Text.Trim();
@@ -165,14 +160,13 @@ public partial class MainWindow : Window
             platform == Linux ? ReleasePlatform.Linux : ReleasePlatform.Unknown;
         var candidates = Library.Plugins.Where(p => selected == All ||
             (selected == Installed ? p.LocalVersion != null : p.HasUpdate)).Select(p => tiles[p]);
-        var matches = suite.Filter(candidates, query, os, selected == All);
-        SuiteButton.Content = suite.Header;
-        SuiteButton.Visibility = suite.Header == null ? Visibility.Collapsed : Visibility.Visible;
+        var matches = SuiteView.Filter(candidates, query, os, selected == All, suiteCard);
+        if (matches.Contains(suiteCard)) suiteCard.Update();
         if (Items.ItemsSource is not List<PluginTile> old || !old.SequenceEqual(matches))
             Items.ItemsSource = matches;
         Placeholder.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearSearch.Visibility = Search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Visibility = matches.Count == 0 && suite.Header == null ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (Library.ConfigurationError != null)
         {
             EmptyText.Text = Labels.BadConfig;
@@ -277,9 +271,49 @@ public partial class MainWindow : Window
         }, Labels.RemovePrompt(tile.Plugin.Repository.Key));
     }
 
+    private void ShowSuite()
+    {
+        SuitePanel.Children.Clear();
+        var choices = new Dictionary<CheckBox, PluginTile>();
+        foreach (var member in suiteCard.Suite!.Members.Cast<PluginTile>())
+        {
+            var check = new CheckBox { Content = member.Name, IsEnabled = member.Selectable, Opacity = member.Selectable ? 1 : 0.55,
+                VerticalAlignment = VerticalAlignment.Center };
+            choices.Add(check, member);
+            check.Click += (_, _) => AcceptButton.IsEnabled = choices.Keys.Any(c => c.IsChecked == true);
+            var link = new Button { Content = "↗", Width = 32, Style = (Style)FindResource("Plain"),
+                ToolTip = Labels.ViewRelease + " · " + member.Name };
+            link.Click += (_, _) => Open(member.Plugin.Release?.Url ?? member.Plugin.Repository.Url);
+            DockPanel.SetDock(link, Dock.Right);
+            var version = new TextBlock { Text = member.Latest, Width = 90, ToolTip = member.Latest,
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (Brush)FindResource("Dim") };
+            var state = new TextBlock { Text = member.ChoiceState, Width = 100, ToolTip = member.Detail,
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (Brush)FindResource(member.Selectable ? "Link" : "Dim") };
+            DockPanel.SetDock(state, Dock.Right);
+            DockPanel.SetDock(version, Dock.Right);
+            SuitePanel.Children.Add(new DockPanel { Children = { link, state, version, check } });
+        }
+        ShowPanel(suiteCard.Name, Labels.ReviewSelected, () =>
+        {
+            var jobs = SuiteView.Selection(choices.Where(c => c.Key.IsChecked == true).Select(c => c.Value));
+            var directory = Library.Directory;
+            ShowPanel(suiteCard.Name, Labels.InstallSelected, () =>
+            {
+                foreach (var job in jobs) Install(job.Tile, job.Release, directory);
+            }, SuiteView.Prompt(jobs.Select(j => j.Tile)));
+            DialogScroll.ScrollToTop();
+        }, panel: SuitePanel);
+        AcceptButton.IsEnabled = false;
+        CancelButton.Focus();
+        DialogScroll.ScrollToTop();
+    }
+
     private void Act(object sender, RoutedEventArgs e)
     {
         var tile = Tile(sender);
+        if (tile == suiteCard) { ShowSuite(); return; }
         if (tile.Busy) return;
         var plugin = tile.Plugin;
         if (plugin.Error != null || plugin.Release is not { } release) { app.Refresh(true); return; }
@@ -481,7 +515,9 @@ public partial class MainWindow : Window
     {
         previousFocus = Keyboard.FocusedElement;
         DialogTitle.Text = title;
+        AcceptButton.IsEnabled = true;
         AcceptButton.Content = action;
+        SuitePanel.Visibility = panel == SuitePanel ? Visibility.Visible : Visibility.Collapsed;
         confirm = onAccept;
         Message.Text = text;
         Message.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;

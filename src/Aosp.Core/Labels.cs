@@ -106,9 +106,10 @@ public static class Labels
     public static string Interval => OperatingSystem.IsMacOS()
         ? Pick("打开窗口时立即检查，前台每分钟、后台每小时检查一次。", "Checks on opening, every minute when visible and hourly in the background.", "起動時に即時確認し、表示中は毎分、バックグラウンドでは毎時確認します。")
         : Pick("打开窗口时立即检查，前台每分钟、托盘每小时检查一次。", "Checks on opening, every minute when visible and hourly in the tray.", "起動時に即時確認し、表示中は毎分、トレイ格納中は毎時確認します。");
-    public static string SuiteToggle(bool expanded) => expanded
-        ? Pick("收起", "Collapse", "折りたたむ") : Pick("展开", "Expand", "展開");
-    public static string SuiteCount(int count) => Pick($"{count} 款插件", $"{count} plugins", $"{count} 件のプラグイン");
+    public static string Expand => Pick("展开", "Expand", "展開");
+    public static string ReviewSelected => Pick("查看所选插件", "Review selected", "選択内容を確認");
+    public static string InstallSelected => Pick("安装所选插件", "Install selected", "選択したプラグインを導入");
+    public static string SuiteCount(int count) => Pick($"{count} 款插件", $"Plugins   {count}", $"{count} 件のプラグイン");
     public static string AllCount(int count) => Pick($"全部插件   {count}", $"All   {count}", $"すべて   {count}");
     public static string InstalledCount(int count) => Pick($"已安装   {count}", $"Installed   {count}", $"導入済み   {count}");
     public static string UpdateCount(int count) => Pick($"可更新   {count}", $"Updates   {count}", $"更新あり   {count}");

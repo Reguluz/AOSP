@@ -24,8 +24,7 @@ public sealed partial class LibraryWindow : Window
     private readonly Dictionary<PluginStatus, DesktopTile> tiles = [];
     private readonly Grid root = new();
     private readonly Grid main = new() { RowDefinitions = new("52,78,*,52,34") };
-    private readonly SuiteView suite = new();
-    private readonly Button suiteButton;
+    private readonly DesktopTile suiteCard;
     private readonly UniformGrid items = new() { Columns = 2, VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer scroll = new() { Margin = new(22, 0, 10, 0) };
     private readonly TextBox search = new()
@@ -154,14 +153,8 @@ public sealed partial class LibraryWindow : Window
         var toolbar = Columns("Auto,*,Auto", Row([all, installed, updates, check, .. platforms.Keys]), slot, Row(cards, rows, add));
         toolbar.Margin = new(22, 0);
         AddRow(1, toolbar);
-        suiteButton = ButtonFor("", () => { suite.Toggle(); Refilter(); });
-        suiteButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-        suiteButton.HorizontalContentAlignment = HorizontalAlignment.Left;
-        suiteButton.Margin = new(0, 0, 12, 12);
-        suiteButton.Height = 44;
-        suiteButton.Background = PanelColor;
-        suiteButton.IsVisible = false;
-        scroll.Content = new StackPanel { Children = { suiteButton, items } };
+        suiteCard = SuiteView.Card(p => new DesktopTile(p, library));
+        scroll.Content = items;
         emptyAction = ButtonFor("", EmptyClick);
         emptyAction.HorizontalAlignment = HorizontalAlignment.Center;
         emptyText.TextAlignment = TextAlignment.Center;
@@ -318,9 +311,7 @@ public sealed partial class LibraryWindow : Window
         clear.IsVisible = search.Text?.Length > 0;
         var candidates = library.Plugins.Where(p => selected == all ||
             (selected == installed ? p.LocalVersion != null : p.HasUpdate)).Select(p => tiles[p]);
-        var matches = suite.Filter(candidates, query, platform, selected == all);
-        suiteButton.Content = suite.Header;
-        suiteButton.IsVisible = suite.Header != null;
+        var matches = SuiteView.Filter(candidates, query, platform, selected == all, suiteCard);
         var index = 0;
         foreach (var tile in matches)
         {
@@ -335,7 +326,7 @@ public sealed partial class LibraryWindow : Window
             index++;
         }
         while (items.Children.Count > index) items.Children.RemoveAt(items.Children.Count - 1);
-        empty.IsVisible = items.Children.Count == 0 && !suiteButton.IsVisible;
+        empty.IsVisible = items.Children.Count == 0;
         emptyText.Text = library.ConfigurationError != null ? Labels.BadConfig :
             query.Length > 0 || platform != ReleasePlatform.Unknown ? Labels.NoMatch : selected == updates ? Labels.UpToDate :
             selected == installed ? Labels.NoLocal : Labels.NoSubscriptions;

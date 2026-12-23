@@ -154,10 +154,20 @@ internal static class Program
             File.WriteAllText(store.SubscriptionsPath, """["javelinmaxx/J-SONIC-KuoStereo","javelinmaxx/J-SONIC-KuoVelvet"]""");
             Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
             window.Render();
-            if (window.SuiteButton.Visibility != Visibility.Visible || window.Items.HasItems ||
-                window.Empty.Visibility == Visibility.Visible) throw new Exception("Collapsed suite-only library");
-            window.SuiteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (window.Items.Items.Count != 2) throw new Exception("Expand suite");
+            if (window.Items.Items.Count != 1 || window.Items.Items[0] is not PluginTile { IsSuiteCard: true })
+                throw new Exception("Expected one suite card");
+            window.Frame.Measure(new Size(812, 460));
+            window.Frame.Arrange(new Rect(0, 0, 812, 460));
+            window.Frame.UpdateLayout();
+            Buttons(window.Items).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == Labels.Expand)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var checks = window.SuitePanel.Children.OfType<DockPanel>().SelectMany(row => row.Children.OfType<CheckBox>()).ToArray();
+            if (checks.Length != 2 || window.AcceptButton.IsEnabled) throw new Exception("Suite checklist");
+            checks[0].IsChecked = true;
+            checks[0].RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            window.AcceptButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!window.Message.Text.Contains("Kuo Stereo") || window.Message.Text.Contains("Kuo Velvet"))
+                throw new Exception("Wrong suite selection");
             Console.WriteLine("PASS WPF layout, update, queue and cancel controls");
         }
         finally { root.Delete(true); }

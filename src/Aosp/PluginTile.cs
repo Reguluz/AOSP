@@ -20,7 +20,8 @@ public sealed class PluginTile : PluginTileState, INotifyPropertyChanged
     }
 
     public ImageSource Icon { get; private set; }
-    public string ActionIcon => Busy ? "\uE895" : Plugin.Release == null || Plugin.Error != null ? "\uE72C" :
+    public bool IsSuiteCard => Suite != null;
+    public string ActionIcon => IsSuiteCard ? "\uE70D" : Busy ? "\uE895" : Plugin.Release == null || Plugin.Error != null ? "\uE72C" :
         !Supported ? "\uE8A7" : Updating ? "\uE895" : Current ? "\uE73E" : "\uE896";
 
     public void Update()
