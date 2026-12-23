@@ -51,7 +51,8 @@ jobs:
           path: dist-release/AOSP-*.zip
 
   macos:
-    runs-on: macos-latest
+    # Avoid ARM hosted-runner capacity stalls; publish both target architectures below.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
