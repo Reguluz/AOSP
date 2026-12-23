@@ -108,6 +108,7 @@ public static class Labels
         : Pick("打开窗口时立即检查，前台每分钟、托盘每小时检查一次。", "Checks on opening, every minute when visible and hourly in the tray.", "起動時に即時確認し、表示中は毎分、トレイ格納中は毎時確認します。");
     public static string Expand => Pick("展开", "Expand", "展開");
     public static string ReviewSelected => Pick("查看所选插件", "Review selected", "選択内容を確認");
+    public static string UpdateSelected => Pick("更新所选插件", "Update selected", "選択したプラグインを更新");
     public static string InstallSelected => Pick("安装所选插件", "Install selected", "選択したプラグインを導入");
     public static string SuiteCount(int count) => Pick($"{count} 款插件", $"Plugins   {count}", $"{count} 件のプラグイン");
     public static string AllCount(int count) => Pick($"全部插件   {count}", $"All   {count}", $"すべて   {count}");

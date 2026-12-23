@@ -275,7 +275,7 @@ public partial class MainWindow : Window
     {
         SuitePanel.Children.Clear();
         var choices = new Dictionary<CheckBox, PluginTile>();
-        foreach (var member in suiteCard.Suite!.Members.Cast<PluginTile>())
+        foreach (var member in suiteCard.Suite!.Checklist.Cast<PluginTile>())
         {
             var check = new CheckBox { Content = member.Name, IsEnabled = member.Selectable, Opacity = member.Selectable ? 1 : 0.55,
                 VerticalAlignment = VerticalAlignment.Center };
@@ -285,10 +285,11 @@ public partial class MainWindow : Window
                 ToolTip = Labels.ViewRelease + " · " + member.Name };
             link.Click += (_, _) => Open(member.Plugin.Release?.Url ?? member.Plugin.Repository.Url);
             DockPanel.SetDock(link, Dock.Right);
-            var version = new TextBlock { Text = member.Latest, Width = 90, ToolTip = member.Latest,
+            var version = new TextBlock { Text = member.ChoiceVersion, Width = 132, ToolTip = member.ChoiceVersion,
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = (Brush)FindResource("Dim") };
-            var state = new TextBlock { Text = member.ChoiceState, Width = 100, ToolTip = member.Detail,
+                Foreground = (Brush)FindResource(member.Plugin.HasUpdate ? "Link" : "Dim") };
+            var state = new TextBlock { Text = member.ChoiceState, Width = 92,
+                FontWeight = member.Updating ? FontWeights.Bold : FontWeights.Normal, ToolTip = member.Detail,
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = (Brush)FindResource(member.Selectable ? "Link" : "Dim") };
             DockPanel.SetDock(state, Dock.Right);
@@ -299,7 +300,8 @@ public partial class MainWindow : Window
         {
             var jobs = SuiteView.Selection(choices.Where(c => c.Key.IsChecked == true).Select(c => c.Value));
             var directory = Library.Directory;
-            ShowPanel(suiteCard.Name, Labels.InstallSelected, () =>
+            var action = jobs.All(j => j.Tile.Updating) ? Labels.UpdateSelected : Labels.InstallSelected;
+            ShowPanel(suiteCard.Name, action, () =>
             {
                 foreach (var job in jobs) Install(job.Tile, job.Release, directory);
             }, SuiteView.Prompt(jobs.Select(j => j.Tile)));

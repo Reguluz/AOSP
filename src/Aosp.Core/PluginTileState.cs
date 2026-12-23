@@ -4,6 +4,7 @@ public class PluginTileState(PluginStatus plugin, PluginLibrary library)
 {
     public SuiteView? Suite { get; internal set; }
     public bool Selectable => Supported && CanAct && Plugin.Error == null;
+    public string ChoiceVersion => Plugin.HasUpdate ? $"{Local} → {Latest}" : Latest;
     public string ChoiceState => Selectable ? Action : State;
     public PluginStatus Plugin { get; } = plugin;
     protected PluginRelease? Release => Plugin.Release;
@@ -46,7 +47,7 @@ public class PluginTileState(PluginStatus plugin, PluginLibrary library)
     public int Percent => Active ? library.Percent : 0;
     public string TransferLabel => Cancelling ? Labels.Cancelling : !Active ? Labels.QueueNumber(QueuePosition) :
         Percent >= 90 ? Labels.Installing : Percent >= 85 ? Labels.Verifying : Labels.Progress(Percent);
-    public bool Updating => Plugin.HasUpdate && Supported && !Busy;
+    public bool Updating => Suite != null ? Suite.UpdateCount > 0 : Plugin.HasUpdate && Supported && !Busy;
     public bool Current => Plugin.Error == null && Plugin.LocalVersion != null && Release != null && !Plugin.HasUpdate;
     public bool Supported => library.AutoDownload && Release?.Asset != null;
     public bool CanAct => Suite != null ? Suite.Ready : !Busy && library.ConfigurationError == null &&

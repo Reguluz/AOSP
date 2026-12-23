@@ -272,21 +272,37 @@ try
     window.Close();
     // Use the bundled subscriptions to cover the full suite next to a standalone plugin.
     File.Delete(store.SubscriptionsPath);
+    File.WriteAllText(Path.Combine(root.FullName, "Kuo Velvet.vst3"), "test");
+    store.RecordInstall(Repository.Parse("javelinmaxx/J-SONIC-KuoVelvet"), "0.8.4", root.FullName, ["Kuo Velvet.vst3"]);
     window = new LibraryWindow(store, new DemoFeed());
     window.Show();
     bool SuiteReady() => Tiles().Length == 2 && Tiles()[0].DataContext is PluginTileState
         { Suite.Members.Count: 13, CanAct: true } && Tiles()[1].DataContext is PluginTileState { Name: "Iriscope", CanAct: true };
     WaitFor(SuiteReady);
+    WaitFor(() => Tiles()[0].DataContext is PluginTileState { Updating: true, Suite.UpdateCount: 1 });
+    if (!Controls<Button>().Any(b => Equals(b.Content, Labels.UpdateCount(2))))
+        throw new Exception("Expected one suite and one standalone update");
     Capture("suite-card.png");
     Click(Labels.Expand);
     var checks = Controls<CheckBox>();
     var review = Controls<Button>().Single(b => Equals(b.Content, Labels.ReviewSelected));
     if (checks.Length != 13 || review.IsEnabled || checks.Any(c => c.IsChecked == true))
         throw new Exception("Expected 13 unselected suite members");
-    checks[0].IsChecked = checks[1].IsChecked = checks[2].IsChecked = true;
-    checks[1].IsChecked = false;
-    if (!review.IsEnabled) throw new Exception("Review disabled");
+    if (!Equals(checks[0].Content, "Kuo Velvet") ||
+        !Controls<TextBlock>().Any(t => t.Text == "0.8.4 → 0.8.5"))
+        throw new Exception("Expected outdated member first with version change");
+    checks[0].IsChecked = true;
     Capture("suite-checklist.png");
+    Click(Labels.ReviewSelected);
+    if (!Controls<Button>().Any(b => Equals(b.Content, Labels.UpdateSelected)))
+        throw new Exception("Expected update-only confirmation");
+    Click(Labels.Cancel);
+    Click(Labels.Expand);
+    checks = Controls<CheckBox>();
+    review = Controls<Button>().Single(b => Equals(b.Content, Labels.ReviewSelected));
+    checks[0].IsChecked = checks[1].IsChecked = checks[2].IsChecked = true;
+    checks[2].IsChecked = false;
+    if (!review.IsEnabled) throw new Exception("Review disabled");
     Click(Labels.ReviewSelected);
     CheckDialogLayout();
     string prompt = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));

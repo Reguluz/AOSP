@@ -90,10 +90,13 @@ public sealed partial class LibraryWindow
     {
         if (tile.Suite != null)
         {
-            var expand = ButtonFor(Labels.Expand, ShowSuite);
+            var expand = ButtonFor(Labels.Expand, ShowSuite, accent: tile.Updating);
             expand.HorizontalAlignment = HorizontalAlignment.Stretch;
-            expand.Background = Ink;
-            expand.Foreground = BaseColor;
+            if (!tile.Updating)
+            {
+                expand.Background = Ink;
+                expand.Foreground = BaseColor;
+            }
             expand.IsEnabled = tile.CanAct;
             return Columns("*", expand);
         }
@@ -153,7 +156,7 @@ public sealed partial class LibraryWindow
         var rows = new StackPanel { Spacing = 4 };
         var choices = new Dictionary<CheckBox, DesktopTile>();
         Button? review = null;
-        foreach (var member in suiteCard.Suite!.Members.Cast<DesktopTile>())
+        foreach (var member in suiteCard.Suite!.Checklist.Cast<DesktopTile>())
         {
             var check = new CheckBox { Content = member.Name, IsEnabled = member.Selectable };
             choices.Add(check, member);
@@ -164,11 +167,12 @@ public sealed partial class LibraryWindow
             var link = ButtonFor("↗︎", () => Open(member.Plugin.Release?.Url ?? member.Plugin.Repository.Url), true);
             link.Width = 32;
             Hint(link, Labels.ViewRelease + " · " + member.Name);
-            var version = Text(member.Latest, 12, Dim);
-            ToolTip.SetTip(version, member.Latest);
+            var version = Text(member.ChoiceVersion, 12, member.Plugin.HasUpdate ? Link : Dim);
+            ToolTip.SetTip(version, member.ChoiceVersion);
             var state = Text(member.ChoiceState, 12, member.Selectable ? Link : Dim);
+            if (member.Updating) state.FontWeight = FontWeight.Bold;
             ToolTip.SetTip(state, member.Detail);
-            rows.Children.Add(Columns("*,90,100,Auto", check, version, state, link));
+            rows.Children.Add(Columns("*,132,92,Auto", check, version, state, link));
         }
         review = Dialog(suiteCard.Name, rows, Labels.ReviewSelected, () =>
         {
@@ -176,7 +180,8 @@ public sealed partial class LibraryWindow
             var directory = library.Directory;
             var prompt = SuiteView.Prompt(jobs.Select(j => j.Tile));
             Dismiss();
-            Dialog(suiteCard.Name, DialogText(prompt), Labels.InstallSelected, () =>
+            var action = jobs.All(j => j.Tile.Updating) ? Labels.UpdateSelected : Labels.InstallSelected;
+            Dialog(suiteCard.Name, DialogText(prompt), action, () =>
             {
                 foreach (var job in jobs) _ = Install(job.Tile, job.Release, directory);
             });

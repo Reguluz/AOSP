@@ -4,6 +4,8 @@ namespace Aosp.Core;
 public sealed class SuiteView
 {
     public IReadOnlyList<PluginTileState> Members { get; private set; } = [];
+    public int UpdateCount => Members.Count(t => t.Plugin.HasUpdate);
+    public IEnumerable<PluginTileState> Checklist => Members.OrderByDescending(t => t.Plugin.HasUpdate);
     public bool Ready => Members.All(t => t.Plugin.Release != null || t.Plugin.Error != null);
     public string Installed => $"{Members.Count(t => t.Plugin.LocalVersion != null)} / {Members.Count}";
     public string Latest => Members.Select(t => t.Latest).Distinct().Count() == 1 ? Members[0].Latest : "—";
@@ -20,8 +22,8 @@ public sealed class SuiteView
     {
         get
         {
-            int updates = Members.Count(t => t.Plugin.HasUpdate);
-            return Labels.SuiteCount(Members.Count) + (updates > 0 ? "   ·   " + Labels.UpdateCount(updates) : "");
+            int updates = UpdateCount;
+            return (updates > 0 ? Labels.UpdateCount(updates) + "   ·   " : "") + Labels.SuiteCount(Members.Count);
         }
     }
 
@@ -56,7 +58,7 @@ public sealed class SuiteView
             var release = t.Plugin.Release!;
             var files = release.Destinations.Where(d => d.Asset != null)
                 .Select(d => $"{d.Target.Format} · {d.Asset!.Name} → {d.Target.Directory}");
-            return $"{t.Name}   {release.Version}{(release.Prerelease ? "  (" + Labels.Prerelease + ")" : "")}\n" +
+            return $"{t.Name}   {t.ChoiceVersion}{(release.Prerelease ? "  (" + Labels.Prerelease + ")" : "")}\n" +
                 string.Join("\n", files);
         })));
 }
