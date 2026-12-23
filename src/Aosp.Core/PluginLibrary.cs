@@ -253,7 +253,7 @@ public sealed class PluginLibrary(LibraryStore store,
         var paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         return current.Length == approved.Length && current.All(target => approved.Any(old =>
             target.Format == old.Format && paths.Equals(target.Directory, old.Directory) &&
-            target.DirectoryCreationUtcTicks == old.DirectoryCreationUtcTicks &&
+            target.DirectoryIdentity == old.DirectoryIdentity &&
             target.PluginNames.Length == old.PluginNames.Length &&
             target.PluginNames.ToHashSet(paths).SetEquals(old.PluginNames)));
     }

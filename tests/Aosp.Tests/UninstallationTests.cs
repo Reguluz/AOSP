@@ -16,6 +16,7 @@ public static class UninstallationTests
             await RemoveFilesAndReceipts(root.CreateSubdirectory("receipts").FullName);
             await DiscoverHistoricalAndUnmanaged(root.CreateSubdirectory("discovery").FullName);
             await FailuresAndCancellation(root.CreateSubdirectory("failures").FullName);
+            await StableDirectoryIdentity(root.CreateSubdirectory("identity").FullName);
             await UnsafeTargets(root.CreateSubdirectory("unsafe").FullName);
             await Permissions(root.CreateSubdirectory("permissions").FullName);
             ElevatedArguments(root.CreateSubdirectory("elevated").FullName);
@@ -110,7 +111,7 @@ public static class UninstallationTests
             File.WriteAllText(Path.Combine(current, "Echo.vst3"), "alias installation");
             store.RecordInstall(Echo, "v4", alias, ["Echo.vst3"]);
             var captured = store.GetUninstallTargets(Echo, [new(PluginFormat.VST3, alias)]).Single();
-            Check(captured.Directory == PluginUninstaller.CanonicalDirectory(current) && captured.DirectoryCreationUtcTicks != null,
+            Check(captured.Directory == PluginUninstaller.CanonicalDirectory(current) && captured.DirectoryIdentity != null,
                 "Confirmation did not capture the real directory");
             await new PluginUninstaller().UninstallAsync([captured], default, target => store.ForgetInstall(Echo, target));
             Check(!File.ReadAllText(Path.Combine(root, "data", "installs.json")).Contains("alias"), "Alias receipt was not cleaned up");
@@ -174,7 +175,7 @@ public static class UninstallationTests
         Check(File.ReadAllText(external) == "keep" && File.Exists(Path.Combine(directory, "Echo.vst3")), "Invalid target changed files");
 
         var captured = PluginUninstaller.Capture(new(PluginFormat.VST3, directory, ["Echo.vst3"]));
-        await Reject<IOException>(() => uninstaller.UninstallAsync([captured with { DirectoryCreationUtcTicks = 1 }], default));
+        await Reject<IOException>(() => uninstaller.UninstallAsync([captured with { DirectoryIdentity = "changed" }], default));
         Check(File.Exists(Path.Combine(directory, "Echo.vst3")), "Directory identity mismatch was ignored");
         if (OperatingSystem.IsWindows()) return;
 
@@ -207,6 +208,47 @@ public static class UninstallationTests
         Check(Directory.Exists(saved) && File.Exists(Path.Combine(saved, "Echo.vst3")) && File.ReadAllText(external) == "keep",
             "Cleanup failure discarded a backup or followed a link");
         File.Delete(Path.Combine(saved, "external"));
+    }
+
+    private static async Task StableDirectoryIdentity(string root)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(root, "plugins")).FullName;
+        var plugin = Path.Combine(directory, "Echo.vst3");
+        File.WriteAllText(plugin, "original");
+        var captured = PluginUninstaller.Capture(new(PluginFormat.VST3, directory, ["Echo.vst3"]));
+
+        var unrelatedFile = Path.Combine(directory, "unrelated.txt");
+        var unrelatedFolder = Path.Combine(directory, "unrelated-folder");
+        File.WriteAllText(unrelatedFile, "temporary");
+        Directory.CreateDirectory(unrelatedFolder);
+        File.Delete(unrelatedFile);
+        Directory.Delete(unrelatedFolder);
+        // Metadata time changes are not identity changes, including filesystems where
+        // .NET has to approximate CreationTimeUtc using a modification/change time.
+        Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddDays(-1));
+        var refreshed = PluginUninstaller.Capture(new(PluginFormat.VST3, directory, ["Echo.vst3"]));
+        Check(captured.DirectoryIdentity == refreshed.DirectoryIdentity,
+            "Unrelated directory contents or timestamps changed its identity");
+        await new PluginUninstaller().UninstallAsync([captured], default);
+        Check(!File.Exists(plugin) && Directory.Exists(directory),
+            "An unchanged directory was rejected after unrelated file activity");
+
+        File.WriteAllText(plugin, "original");
+        captured = PluginUninstaller.Capture(new(PluginFormat.VST3, directory, ["Echo.vst3"]));
+        var replacement = Directory.CreateDirectory(Path.Combine(root, "replacement")).FullName;
+        File.WriteAllText(Path.Combine(replacement, "Echo.vst3"), "replacement");
+        // Make the birth times unambiguously different on timestamp-based platforms.
+        if (!OperatingSystem.IsLinux())
+            Directory.SetCreationTimeUtc(replacement, Directory.GetCreationTimeUtc(directory).AddMinutes(-1));
+        var previous = directory + "-previous";
+        Directory.Move(directory, previous);
+        Directory.Move(replacement, directory);
+        await Reject<IOException>(() => new PluginUninstaller().UninstallAsync([captured], default));
+        Check(File.ReadAllText(plugin) == "replacement" &&
+            File.ReadAllText(Path.Combine(previous, "Echo.vst3")) == "original",
+            "A replacement directory was accepted or changed either set of files");
+        await Reject<IOException>(() => new PluginUninstaller().UninstallAsync(
+            [captured with { DirectoryIdentity = "" }], default));
     }
 
     private static async Task Permissions(string root)

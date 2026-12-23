@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,7 +12,7 @@ public sealed record UninstallTarget(PluginFormat Format, string Directory, stri
 {
     // The directory is canonicalized when the confirmation list is prepared. A renamed
     // directory or a new link at that location must not redirect an approved removal.
-    public long? DirectoryCreationUtcTicks { get; init; }
+    public string? DirectoryIdentity { get; init; }
     [JsonIgnore] public string[] Paths => PluginNames.Select(name => Path.Combine(Directory, name)).ToArray();
 }
 
@@ -37,7 +38,7 @@ public sealed class PluginUninstaller
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    var prepared = target.DirectoryCreationUtcTicks == null ? Capture(target) : target;
+                    var prepared = target.DirectoryIdentity == null ? Capture(target) : target;
                     try { Remove(prepared, token.ThrowIfCancellationRequested, committed); }
                     catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && !IsAdministrator())
                     {
@@ -110,16 +111,64 @@ public sealed class PluginUninstaller
         {
             Directory = directory,
             PluginNames = [.. target.PluginNames],
-            DirectoryCreationUtcTicks = System.IO.Directory.GetCreationTimeUtc(directory).Ticks
+            DirectoryIdentity = GetDirectoryIdentity(directory)
         };
+    }
+
+    // Linux may report a changing ctime/mtime as CreationTimeUtc when the filesystem
+    // has no birth time. Use device + inode instead. statx has a fixed, architecture-
+    // independent UAPI layout, unlike the libc stat structure.
+    // https://man7.org/linux/man-pages/man2/statx.2.html
+    // https://github.com/torvalds/linux/blob/master/include/uapi/linux/stat.h
+    [StructLayout(LayoutKind.Explicit, Size = 0x100)]
+    private struct LinuxStatx
+    {
+        [FieldOffset(0x00)] public uint Mask;
+        [FieldOffset(0x1c)] public ushort Mode;
+        [FieldOffset(0x20)] public ulong Inode;
+        [FieldOffset(0x88)] public uint DeviceMajor;
+        [FieldOffset(0x8c)] public uint DeviceMinor;
+    }
+
+    [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
+    private static extern int Statx(int directoryFd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int flags, uint mask, out LinuxStatx result);
+
+    private static string GetDirectoryIdentity(string directory)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            const int atCurrentDirectory = -100;
+            const int atSymlinkNoFollow = 0x100;
+            const uint required = 0x001 | 0x100; // STATX_TYPE | STATX_INO
+            LinuxStatx result;
+            try
+            {
+                if (Statx(atCurrentDirectory, directory, atSymlinkNoFollow, required, out result) != 0)
+                    throw new IOException(Labels.UninstallDirectoryChanged,
+                        new Win32Exception(Marshal.GetLastPInvokeError()));
+            }
+            catch (Exception error) when (error is EntryPointNotFoundException or DllNotFoundException)
+            {
+                // A missing native facility must not silently weaken verification.
+                throw new IOException(Labels.UninstallDirectoryChanged, error);
+            }
+            if ((result.Mask & required) != required || (result.Mode & 0xf000) != 0x4000)
+                throw new IOException(Labels.UninstallDirectoryChanged);
+            return $"linux:{result.DeviceMajor:X8}:{result.DeviceMinor:X8}:{result.Inode:X16}";
+        }
+        var attributes = File.GetAttributes(directory);
+        if (!attributes.HasFlag(FileAttributes.Directory) || attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException(Labels.UninstallDirectoryChanged);
+        return $"birth:{System.IO.Directory.GetCreationTimeUtc(directory).Ticks:X16}";
     }
 
     private static void CheckDirectory(UninstallTarget target)
     {
         var canonical = CanonicalDirectory(target.Directory);
         if (!PathComparer.Equals(canonical, Path.TrimEndingDirectorySeparator(Path.GetFullPath(target.Directory))) ||
-            (target.DirectoryCreationUtcTicks is { } stamp &&
-             System.IO.Directory.GetCreationTimeUtc(canonical).Ticks != stamp))
+            string.IsNullOrEmpty(target.DirectoryIdentity) ||
+            !string.Equals(GetDirectoryIdentity(canonical), target.DirectoryIdentity, StringComparison.Ordinal))
             throw new IOException(Labels.UninstallDirectoryChanged);
     }
 
@@ -177,7 +226,7 @@ public sealed class PluginUninstaller
         ValidateTarget(approved);
         // Direct callers may omit the confirmation snapshot. Capture one before any IO
         // that changes files, but never recanonicalize an already approved destination.
-        var target = approved.DirectoryCreationUtcTicks == null ? Capture(approved) : approved;
+        var target = approved.DirectoryIdentity == null ? Capture(approved) : approved;
         CheckDirectory(target);
         foreach (var path in target.Paths) CheckTree(path, target.Format, checkCancellation);
         checkCancellation();
@@ -319,7 +368,7 @@ public sealed class PluginUninstaller
                 !string.Equals(Convert.ToHexString(SHA256.HashData(data)), args[2], StringComparison.Ordinal)) return 2;
             var target = JsonSerializer.Deserialize<UninstallTarget>(data)
                 ?? throw new InvalidDataException(Labels.InvalidUninstallTarget);
-            if (target.DirectoryCreationUtcTicks == null) return 2;
+            if (string.IsNullOrEmpty(target.DirectoryIdentity)) return 2;
             using var cancellation = EventWaitHandle.OpenExisting(CancelEvent(path));
             void CheckCancellation()
             {

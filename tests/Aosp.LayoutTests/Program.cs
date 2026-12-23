@@ -258,6 +258,10 @@ internal static class Program
         }
         async Task OpenUninstall()
         {
+            // Filtering replaces item containers. Let WPF realize their templates
+            // before looking up the next user action in the visual tree.
+            await WaitFor(() => Buttons(window.Items).Any(b => b.Visibility == Visibility.Visible &&
+                System.Windows.Automation.AutomationProperties.GetName(b) == Labels.Uninstall));
             var button = Buttons(window.Items).Single(b => b.Visibility == Visibility.Visible &&
                 System.Windows.Automation.AutomationProperties.GetName(b) == Labels.Uninstall);
             if (!button.IsEnabled) throw new Exception("Installed plugin uninstall button is disabled");
