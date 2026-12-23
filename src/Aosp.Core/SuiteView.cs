@@ -7,7 +7,7 @@ public sealed class SuiteView
     public int UpdateCount => Members.Count(t => t.Plugin.HasUpdate);
     public IEnumerable<PluginTileState> Checklist => Members.OrderByDescending(t => t.Plugin.HasUpdate);
     public bool Ready => Members.All(t => t.Plugin.Release != null || t.Plugin.Error != null);
-    public string Installed => $"{Members.Count(t => t.Plugin.LocalVersion != null)} / {Members.Count}";
+    public string Installed => $"{Members.Count(t => t.Plugin.HasInstalledFiles)} / {Members.Count}";
     public string Latest => Members.Select(t => t.Latest).Distinct().Count() == 1 ? Members[0].Latest : "—";
     public string Size
     {

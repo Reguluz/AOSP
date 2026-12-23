@@ -57,6 +57,23 @@ public static class Labels
     public static string UpdatesAvailable => Pick("AOSP 有可用更新", "Updates available for AOSP plugins", "AOSP プラグインの更新があります");
     public static string Cleanup => Pick("AOSP · 正在清理安装文件…", "AOSP · Cleaning up…", "AOSP · 一時ファイルを整理中…");
     public static string Remove => Pick("移除订阅", "Unsubscribe", "購読解除");
+    public static string Uninstall => Pick("卸载", "Uninstall", "アンインストール");
+    public static string Uninstalling => Pick("正在卸载…", "Uninstalling…", "削除中…");
+    public static string UninstallState => Pick("卸载中", "Uninstalling", "削除中");
+    public static string OtherLocation => Pick("其他位置", "Other path", "別の場所");
+    public static string UninstallConfirm(string name) => Pick($"卸载 {name}？", $"Uninstall {name}?", $"{name} をアンインストールしますか？");
+    public static string UninstallInfo => Pick(
+        "将删除下列插件文件，订阅和设置会保留。请先关闭使用这些插件的宿主程序。",
+        "The plugin files listed below will be removed. Subscriptions and settings will be kept. Close audio hosts using these plugins first.",
+        "以下のプラグインファイルを削除します。購読と設定は保持されます。これらのプラグインを使用する DAW を先に終了してください。");
+    public static string UninstallFailed => Pick("卸载失败", "Uninstall failed", "アンインストール失敗");
+    public static string NoInstalledPlugins => Pick("未发现可卸载的插件文件。", "No installed plugin files were found.", "削除できるプラグインファイルが見つかりません。");
+    public static string InvalidUninstallTarget => Pick("卸载文件列表或目录无效。", "Invalid uninstall file list or folder.", "削除対象のファイル一覧またはフォルダが無効です。");
+    public static string UninstallDirectoryChanged => Pick("安装目录已发生变化，请重新确认卸载列表。", "The installation folder changed. Review the uninstall list again.", "導入先フォルダが変更されました。削除対象を再確認してください。");
+    public static string UninstallPartialFailed => Pick("以下位置卸载失败，已完成的卸载已保留。\n", "These destinations failed. Completed removals were kept.\n", "以下の場所で削除に失敗しました。完了済みの削除は保持されています。\n");
+    public static string UninstallReceiptFailed => Pick("插件文件已卸载，但安装记录更新失败。重新检查可刷新本地状态。", "Plugin files were removed, but the installation record could not be updated. Check again to refresh the local status.", "ファイルは削除されましたが、導入記録を更新できませんでした。再確認するとローカル状態が更新されます。");
+    public static string UninstallRollbackFailed(string path) => Pick($"无法恢复全部插件文件，备份保留在：{path}", $"Some plugin files could not be restored. Backups remain at: {path}", $"一部のファイルを復元できませんでした。バックアップ先: {path}");
+    public static string UninstallCleanupFailed(string path) => Pick($"插件已从安装目录移除，但备份清理失败。剩余备份位于：{path}", $"Plugins were removed from the installation folder, but backup cleanup failed. Remaining files: {path}", $"導入先から削除しましたが、バックアップを消去できませんでした。残りのファイル: {path}");
     public static string Cancel => Pick("取消", "Cancel", "キャンセル");
     public static string CancelHint => Pick("取消此任务，继续处理队列中的其他插件", "Cancel this job and continue with the queue", "この処理を中止し、次のキューへ進みます");
     public static string Prerelease => Pick("预发布", "Preview", "先行版");

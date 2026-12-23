@@ -10,6 +10,7 @@ var groups = new Dictionary<string, Func<Task>>(StringComparer.OrdinalIgnoreCase
 {
     [nameof(AppUpdateTests)] = AppUpdateTests.RunAsync,
     [nameof(InstallationTests)] = InstallationTests.RunAsync,
+    [nameof(UninstallationTests)] = UninstallationTests.RunAsync,
     [nameof(LibraryTests)] = LibraryTests.RunAsync,
     [nameof(QueueTests)] = QueueTests.RunAsync,
     [nameof(ReleaseTests)] = ReleaseTests.RunAsync,

@@ -5,6 +5,8 @@ public sealed class PluginStatus(Repository repository)
     public Repository Repository { get; } = repository;
     public PluginRelease? Release { get; internal set; }
     public string? LocalVersion { get; internal set; }
+    internal bool HasOtherInstalledFiles { get; set; }
+    public bool HasInstalledFiles => LocalVersion != null || HasOtherInstalledFiles;
     public string? Error { get; internal set; }
     public bool HasUpdate => Error == null && LocalVersion != null && Release != null &&
         !string.Equals(Normalize(LocalVersion), Normalize(Release.Version), StringComparison.OrdinalIgnoreCase);
@@ -34,6 +36,7 @@ public sealed class PluginLibrary(LibraryStore store,
     public DateTime? LastCheck { get; private set; }
     public string? ConfigurationError { get; private set; }
     public PluginStatus? Installing => active?.Plugin;
+    public bool IsUninstalling => active?.Uninstall == true;
     public bool HasPendingInstalls => active != null;
     public bool CancellationRequested => active?.Cancellation.IsCancellationRequested == true;
     public int Percent { get; private set; }
@@ -44,9 +47,10 @@ public sealed class PluginLibrary(LibraryStore store,
     private readonly List<InstallJob> waiting = [];
     private InstallJob? active;
 
-    private sealed class InstallJob(PluginStatus plugin, CancellationTokenSource cancellation)
+    private sealed class InstallJob(PluginStatus plugin, CancellationTokenSource cancellation, bool uninstall = false)
     {
         public PluginStatus Plugin { get; } = plugin;
+        public bool Uninstall { get; } = uninstall;
         public CancellationTokenSource Cancellation { get; } = cancellation;
         public TaskCompletionSource Turn { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -86,6 +90,7 @@ public sealed class PluginLibrary(LibraryStore store,
                         foreach (var plugin in Plugins)
                         {
                             plugin.LocalVersion = null;
+                            plugin.HasOtherInstalledFiles = false;
                             plugin.Release = null;
                             plugin.Error = null;
                         }
@@ -130,8 +135,12 @@ public sealed class PluginLibrary(LibraryStore store,
                         {
                             var release = plugin.Release;
                             var revision = installRevision;
-                            var version = await Task.Run(() => LocalVersion(plugin.Repository, release));
-                            if (plugin != Installing && revision == installRevision) plugin.LocalVersion = version;
+                            var local = await Task.Run(() => LocalState(plugin.Repository, release));
+                            if (plugin != Installing && revision == installRevision)
+                            {
+                                plugin.LocalVersion = local.Version;
+                                plugin.HasOtherInstalledFiles = local.OtherInstalled;
+                            }
                         }
                         catch (Exception ex) { plugin.Error = ex.Message; }
                     }
@@ -184,6 +193,14 @@ public sealed class PluginLibrary(LibraryStore store,
         return versions.Distinct().Count() == 1 ? versions[0] : Labels.Partial;
     }
 
+    private (string? Version, bool OtherInstalled) LocalState(Repository repo, PluginRelease? release)
+    {
+        var version = LocalVersion(repo, release);
+        // Keep historical destinations discoverable for uninstall and retry, without
+        // treating an old location as an installation in the currently selected folders.
+        return (version, version == null && store.GetUninstallTargets(repo, Targets, release).Length > 0);
+    }
+
     private static bool SameDestination(InstallDestination current, InstallDestination approved)
     {
         if (current.Target != approved.Target) return false;
@@ -200,10 +217,85 @@ public sealed class PluginLibrary(LibraryStore store,
             latest.Version != release.Version || latest.Url != release.Url || latest.Prerelease != release.Prerelease ||
             latest.Destinations.Count != release.Destinations.Count ||
             !latest.Destinations.Zip(release.Destinations, SameDestination).All(match => match) ||
-            directory != Directory || release.Asset == null || !AutoDownload || !store.AutoDownload || ConfigurationError != null || checkAgain ||
+            directory != Directory || release.Asset == null || !AutoDownload || !store.AutoDownload || IsUninstalling || ConfigurationError != null || checkAgain ||
             !store.Targets().SequenceEqual(release.Destinations.Select(d => d.Target)) ||
             !store.LoadSubscriptions().Any(r => string.Equals(r.Key, plugin.Repository.Key, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException(Labels.Stale);
+    }
+
+    private void ValidateUninstall(PluginStatus plugin, IReadOnlyList<InstallTarget> targets)
+    {
+        // Uninstall is a local operation: failed release checks and manual download mode
+        // must not prevent it. Configuration and subscription changes still invalidate consent.
+        if (!Plugins.Contains(plugin) || ConfigurationError != null ||
+            !Targets.SequenceEqual(targets) || !store.Targets().SequenceEqual(targets) ||
+            !store.LoadSubscriptions().Any(r => string.Equals(r.Key, plugin.Repository.Key, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException(Labels.Stale);
+    }
+
+    public async Task<UninstallTarget[]> PrepareUninstallAsync(PluginStatus plugin, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (HasPendingInstalls) throw new InvalidOperationException(Labels.Stale);
+        var targets = Targets.ToArray();
+        ValidateUninstall(plugin, targets);
+        var release = plugin.Release;
+        var approved = await Task.Run(() => store.GetUninstallTargets(plugin.Repository, targets, release), token);
+        token.ThrowIfCancellationRequested();
+        ValidateUninstall(plugin, targets);
+        if (HasPendingInstalls) throw new InvalidOperationException(Labels.Stale);
+        if (approved.Length == 0) throw new InvalidOperationException(Labels.NoInstalledPlugins);
+        return approved;
+    }
+
+    private static bool SameUninstallTargets(UninstallTarget[] current, UninstallTarget[] approved)
+    {
+        var paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        return current.Length == approved.Length && current.All(target => approved.Any(old =>
+            target.Format == old.Format && paths.Equals(target.Directory, old.Directory) &&
+            target.DirectoryCreationUtcTicks == old.DirectoryCreationUtcTicks &&
+            target.PluginNames.Length == old.PluginNames.Length &&
+            target.PluginNames.ToHashSet(paths).SetEquals(old.PluginNames)));
+    }
+
+    public async Task UninstallAsync(PluginUninstaller uninstaller, PluginStatus plugin,
+        UninstallTarget[] approved, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (HasPendingInstalls || approved.Length == 0) throw new InvalidOperationException(Labels.Stale);
+        var targets = Targets.ToArray();
+        ValidateUninstall(plugin, targets);
+        // Reserve the same operation slot as installs before yielding. No installer may
+        // start while the confirmed paths are being revalidated or removed.
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var job = new InstallJob(plugin, cancellation, uninstall: true);
+        active = job;
+        installRevision++;
+        try
+        {
+            Changed?.Invoke();
+            var current = await Task.Run(() => store.GetUninstallTargets(plugin.Repository, targets, plugin.Release), cancellation.Token);
+            ValidateUninstall(plugin, targets);
+            if (!SameUninstallTargets(current, approved)) throw new InvalidOperationException(Labels.Stale);
+            await Task.Run(() => uninstaller.UninstallAsync(approved, cancellation.Token,
+                target => store.ForgetInstall(plugin.Repository, target)), cancellation.Token);
+        }
+        finally
+        {
+            installRevision++;
+            try
+            {
+                // Always rescan, including partial failure/cancellation. Never mark a
+                // failed destination uninstalled, or resurrect a deleted one from a receipt.
+                var local = await Task.Run(() => LocalState(plugin.Repository, plugin.Release));
+                plugin.LocalVersion = local.Version;
+                plugin.HasOtherInstalledFiles = local.OtherInstalled;
+            }
+            catch (Exception ex) { plugin.Error = ex.Message; }
+            active = null;
+            Percent = 0;
+            Changed?.Invoke();
+        }
     }
 
     public async Task<string[]> InstallAsync(PluginInstaller installer, PluginStatus plugin,

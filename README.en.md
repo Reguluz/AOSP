@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English** · [日本語](README.ja.md) · [Agreement & License Notice](AGREEMENT.md)
 
-AOSP is a lightweight audio plugin manager that tracks and installs releases from GitHub, GitLab, and Codeberg. It supports **VST3 / CLAP** on Windows, Linux, and macOS, **AAX** on Windows and macOS, and **AUv2** on macOS, with built-in Simplified Chinese, English, and Japanese UI plus automatic self-update checks.
+AOSP is a lightweight audio plugin manager that tracks and installs releases from GitHub, GitLab, and Codeberg, and can uninstall installed plugins. It supports **VST3 / CLAP** on Windows, Linux, and macOS, **AAX** on Windows and macOS, and **AUv2** on macOS, with built-in Simplified Chinese, English, and Japanese UI plus automatic self-update checks.
 
 ## Quick Start
 
@@ -27,6 +27,7 @@ This exception applies only to AOSP. Stop if macOS says the app is damaged or wi
 3. Click **Win / Mac / Linux** to filter by the platforms listed in release assets, download links and notes. Click again to clear. The filter only changes the list. Downloads follow this device’s OS, CPU architecture and selected plugin formats.
 4. Automatic package selection is on by default in **Settings**. Downloads start after confirmation. Your browser handles plugins that require manual installation. Click the AOSP update badge and choose **Update and restart** to verify the download and replace the current version while keeping your subscriptions and settings. If matching is off or no compatible file is found, open the release page to choose a file.
 5. Enable startup at login in **Settings** to start in the Windows system tray or macOS menu bar. Linux opens the main window on desktops that support XDG autostart. Click **AOSP** at the top left to read the project agreement offline.
+6. In **Installed**, click a plugin's **Uninstall** button and review the listed paths before confirming. Close audio hosts using the plugin first. Uninstall keeps the subscription and neighboring plugins, and also works offline or with automatic package selection disabled. **Unsubscribe** only removes the subscription; it does not delete installed files.
 
 **Upgrading from an earlier version?** Quit AOSP first and keep your existing `subscriptions.json` on Windows. AOSP replaces the old Multi-Compressor or J-SONIC-Processor-Suite entry with 13 individual repositories, preserving other subscriptions and skipping duplicates. You can then unsubscribe from each plugin separately.
 

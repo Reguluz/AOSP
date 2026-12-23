@@ -63,6 +63,7 @@ public static class QueueTests
             var alpha = plugins["alpha"];
             var bravo = plugins["bravo"];
             Check(alpha.HasUpdate, "Expected an update on the first plug-in");
+            var approvedRemoval = await library.PrepareUninstallAsync(alpha, default);
 
             var transfers = new Transfers(binary);
             using var http = new HttpClient(transfers);
@@ -72,6 +73,9 @@ public static class QueueTests
 
             var first = Start("alpha");
             await transfers.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Reject<InvalidOperationException>(library.PrepareUninstallAsync(alpha, default));
+            await Reject<InvalidOperationException>(library.UninstallAsync(new PluginUninstaller(), alpha, approvedRemoval, default));
+            Check(File.Exists(old), "Uninstall overlapped an active installation");
             var waiting = Start("bravo");
             var failure = Start("fail");
             Check(library.Installing == alpha && library.QueuePosition(bravo) == 1 &&
@@ -120,6 +124,143 @@ public static class QueueTests
             pending.FinishCleanup.SetResult();
             await Reject<OperationCanceledException>(active);
             Check(!library.HasPendingInstalls && pending.Requests.Count == 1, "Shutdown started queued work");
+        }
+        finally { folder.Delete(true); }
+        await UninstallOperationsAsync();
+    }
+
+    private static async Task UninstallOperationsAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("AOSP-uninstall-library-");
+        try
+        {
+            var root = folder.FullName;
+            var store = new LibraryStore(root, root) { InstallDirectory = root };
+            File.WriteAllText(store.SubscriptionsPath, """["test/alpha", "test/bravo"]""");
+            var repositories = store.LoadSubscriptions();
+            var binary = Fixtures.Binary();
+            foreach (var repo in repositories)
+            {
+                File.WriteAllBytes(Path.Combine(root, repo.Name + ".vst3"), binary);
+                store.RecordInstall(repo, "v1", root, [repo.Name + ".vst3"]);
+            }
+            bool offline = true;
+            TaskCompletionSource? lookupGate = null;
+            var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var library = new PluginLibrary(store, async (repo, token) =>
+            {
+                if (lookupGate != null)
+                {
+                    lookupStarted.TrySetResult();
+                    await lookupGate.Task.WaitAsync(token);
+                }
+                if (offline) throw new HttpRequestException("Offline fixture");
+                return new PluginRelease("v2", repo.Url, false,
+                    new(repo.Name + ".vst3", repo.Url, binary.Length, null), null);
+            });
+            store.SavePreferences(store.Preferences(), autoDownload: false);
+            await library.CheckAsync(default);
+            var alpha = library.Plugins[0];
+            var bravo = library.Plugins[1];
+            var tile = new PluginTileState(alpha, library);
+            var uninstaller = new PluginUninstaller();
+            var approved = await library.PrepareUninstallAsync(alpha, default);
+            Check(alpha.Release == null && alpha.Error != null && tile.CanUninstall,
+                "Offline manual mode must allow uninstall without a release");
+
+            using (var canceled = new CancellationTokenSource())
+            {
+                canceled.Cancel();
+                await Reject<OperationCanceledException>(library.UninstallAsync(uninstaller, alpha, approved, canceled.Token));
+            }
+            Check(File.Exists(Path.Combine(root, "alpha.vst3")) && !library.HasPendingInstalls,
+                "Canceled uninstall changed files or reserved the operation slot");
+
+            store.InstallDirectory = Path.Combine(root, "changed");
+            await Reject<InvalidOperationException>(library.UninstallAsync(uninstaller, alpha, approved, default));
+            Check(File.Exists(Path.Combine(root, "alpha.vst3")), "Stale target consent deleted a plugin");
+            store.InstallDirectory = root;
+
+            // A changed receipt must not silently expand the user's confirmation.
+            File.WriteAllBytes(Path.Combine(root, "extra.vst3"), binary);
+            store.RecordInstall(alpha.Repository, "v1", root, ["alpha.vst3", "extra.vst3"]);
+            await Reject<InvalidOperationException>(library.UninstallAsync(uninstaller, alpha, approved, default));
+            Check(File.Exists(Path.Combine(root, "alpha.vst3")) && File.Exists(Path.Combine(root, "extra.vst3")),
+                "Uninstall ignored a changed list of approved files");
+
+            offline = false;
+            store.SavePreferences(store.Preferences(), autoDownload: true);
+            await library.CheckAsync(default);
+            approved = await library.PrepareUninstallAsync(alpha, default);
+            using (var held = File.Open(Path.Combine(root, "alpha.vst3"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                await Reject<IOException>(library.UninstallAsync(uninstaller, alpha, approved, default));
+                Check(alpha.LocalVersion == "v1" && !library.HasPendingInstalls && tile.CanUninstall,
+                    "Failed uninstall lost the installed state or left the operation slot busy");
+            }
+
+            using var transfers = new Transfers(binary);
+            using var http = new HttpClient(transfers);
+            var installer = new PluginInstaller(http);
+            Task<string[]>? blockedInstall = null;
+            bool sawUninstallState = false;
+            library.Changed += () =>
+            {
+                if (!library.IsUninstalling || sawUninstallState) return;
+                sawUninstallState = true;
+                Check(tile.Busy && tile.Uninstalling && tile.State == Labels.UninstallState && !tile.CanUninstall,
+                    "Uninstall did not publish its busy state");
+                Check(!new PluginTileState(bravo, library).CanAct, "Install action remained enabled during uninstall");
+                blockedInstall = library.InstallAsync(installer, bravo, bravo.Release!, root, default);
+            };
+
+            lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var checking = library.CheckAsync(default);
+            await lookupStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await library.UninstallAsync(uninstaller, alpha, approved, default);
+            Check(sawUninstallState && blockedInstall != null, "Uninstall never reserved the shared operation slot");
+            await Reject<InvalidOperationException>(blockedInstall!);
+            Check(transfers.Requests.Count == 0, "An installation started during uninstall");
+            lookupGate.SetResult();
+            await checking;
+            Check(alpha.LocalVersion == null && !tile.CanUninstall && !library.HasPendingInstalls && !library.IsUninstalling,
+                "A background check restored stale installed state after uninstall");
+            Check(!File.Exists(Path.Combine(root, "alpha.vst3")) && !File.Exists(Path.Combine(root, "extra.vst3")) &&
+                File.Exists(Path.Combine(root, "bravo.vst3")) && store.LoadSubscriptions().Count == 2,
+                "Uninstall deleted a neighbor/subscription or left selected files behind");
+
+            // A fresh offline library has no cached release information at all.
+            var localOnly = new PluginLibrary(store, (_, _) => Task.FromException<PluginRelease>(new HttpRequestException("Offline")));
+            await localOnly.CheckAsync(default);
+            var installed = localOnly.Plugins.Single(p => p.Repository.Name == "bravo");
+            store.SavePreferences(store.Preferences(), autoDownload: false);
+            await localOnly.CheckAsync(default);
+            var localPlan = await localOnly.PrepareUninstallAsync(installed, default);
+            await localOnly.UninstallAsync(uninstaller, installed, localPlan, default);
+            Check(installed.Release == null && installed.LocalVersion == null && !File.Exists(Path.Combine(root, "bravo.vst3")) &&
+                store.LoadSubscriptions().Count == 2, "Offline uninstall depended on remote release metadata");
+
+            var historical = Directory.CreateDirectory(Path.Combine(root, "historical")).FullName;
+            foreach (var directory in new[] { root, historical })
+            {
+                File.WriteAllBytes(Path.Combine(directory, "alpha.vst3"), binary);
+                store.RecordInstall(alpha.Repository, "v1", directory, ["alpha.vst3"]);
+            }
+            await library.CheckAsync(default);
+            var bothLocations = await library.PrepareUninstallAsync(alpha, default);
+            Check(bothLocations.Length == 2, "Historical installation missing from confirmation");
+            using (var held = File.Open(Path.Combine(historical, "alpha.vst3"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                await Reject<IOException>(library.UninstallAsync(uninstaller, alpha, bothLocations, default));
+            await library.CheckAsync(default);
+            Check(!File.Exists(Path.Combine(root, "alpha.vst3")) && File.Exists(Path.Combine(historical, "alpha.vst3")) &&
+                alpha.LocalVersion == null && alpha.HasInstalledFiles && tile.CanUninstall && tile.Local == Labels.OtherLocation,
+                "A failed historical destination disappeared from installed state after refresh");
+            var retry = await library.PrepareUninstallAsync(alpha, default);
+            Check(retry.Length == 1, "Retry should only confirm remaining files");
+            await library.UninstallAsync(uninstaller, alpha, retry, default);
+            await library.CheckAsync(default);
+            Check(!alpha.HasInstalledFiles && !tile.CanUninstall && store.LoadSubscriptions().Count == 2,
+                "Historical uninstall retry did not clear installed state while retaining subscriptions");
         }
         finally { folder.Delete(true); }
     }

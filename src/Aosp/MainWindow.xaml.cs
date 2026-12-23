@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         Language = System.Windows.Markup.XmlLanguage.GetLanguage(Labels.Language);
         Resources["Labels.About"] = Labels.About;
         Resources["Labels.Remove"] = Labels.Remove;
+        Resources["Labels.Uninstall"] = Labels.Uninstall;
         Resources["Labels.Cancel"] = Labels.Cancel;
         Resources["Labels.CancelHint"] = Labels.CancelHint;
         Resources["Labels.Prerelease"] = Labels.Prerelease;
@@ -107,7 +108,7 @@ public partial class MainWindow : Window
         }
 
         int updates = Library.Plugins.Count(p => p.HasUpdate);
-        int installed = Library.Plugins.Count(p => p.LocalVersion != null);
+        int installed = Library.Plugins.Count(p => p.HasInstalledFiles);
         All.Content = Labels.AllCount(tiles.Count);
         Installed.Content = Labels.InstalledCount(installed);
         Updates.Content = Labels.UpdateCount(updates);
@@ -159,7 +160,7 @@ public partial class MainWindow : Window
         var os = platform == Win ? ReleasePlatform.Win : platform == Mac ? ReleasePlatform.Mac :
             platform == Linux ? ReleasePlatform.Linux : ReleasePlatform.Unknown;
         var candidates = Library.Plugins.Where(p => selected == All ||
-            (selected == Installed ? p.LocalVersion != null : p.HasUpdate)).Select(p => tiles[p]);
+            (selected == Installed ? p.HasInstalledFiles : p.HasUpdate)).Select(p => tiles[p]);
         var matches = SuiteView.Filter(candidates, query, os, selected == All, suiteCard);
         if (matches.Contains(suiteCard)) suiteCard.Update();
         if (Items.ItemsSource is not List<PluginTile> old || !old.SequenceEqual(matches))
@@ -269,6 +270,45 @@ public partial class MainWindow : Window
             app.Store.Remove(tile.Plugin.Repository);
             app.Refresh(true);
         }, Labels.RemovePrompt(tile.Plugin.Repository.Key));
+    }
+
+    private bool preparingUninstall;
+
+    private async void Uninstall(object sender, RoutedEventArgs e)
+    {
+        var tile = Tile(sender);
+        if (!tile.CanUninstall || preparingUninstall || Overlay.Visibility == Visibility.Visible) return;
+        preparingUninstall = true;
+        try
+        {
+            var targets = await Library.PrepareUninstallAsync(tile.Plugin, app.Lifetime);
+            if (app.Exiting || Overlay.Visibility == Visibility.Visible) return;
+            if (targets.Length == 0) { Info(Labels.Uninstall, Labels.NoInstalledPlugins); return; }
+            var paths = string.Join("\n", targets.SelectMany(target => target.PluginNames
+                .Select(name => Path.Combine(target.Directory, name))));
+            ShowPanel(Labels.Uninstall + " " + tile.Name, Labels.Uninstall,
+                () => _ = Uninstall(tile, targets),
+                Labels.UninstallConfirm(tile.Name) + "\n\n" + paths + "\n\n" + Labels.UninstallInfo);
+            DialogScroll.ScrollToTop();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!app.Exiting && Overlay.Visibility != Visibility.Visible) Info(Labels.UninstallFailed, ex.Message);
+        }
+        finally { preparingUninstall = false; }
+    }
+
+    private async Task Uninstall(PluginTile tile, UninstallTarget[] targets)
+    {
+        tile.InstallError = null;
+        try { await app.UninstallAsync(tile.Plugin, targets); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            tile.InstallError = Labels.UninstallFailed + " " + ex.Message;
+            if (!app.Exiting && IsVisible) Render();
+        }
     }
 
     private void ShowSuite()

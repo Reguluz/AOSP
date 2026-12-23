@@ -235,6 +235,83 @@ public sealed class LibraryStore
         return versions.Length == 1 ? versions[0] : Labels.Unknown;
     }
 
+    public UninstallTarget[] GetUninstallTargets(Repository repo, IEnumerable<InstallTarget> targets,
+        PluginRelease? release = null)
+    {
+        var receipts = ReadReceipts().Where(receipt => Same(receipt.Repository, repo.Key)).ToArray();
+        var locations = targets.ToList();
+        // Old configured locations and disabled formats can still contain installed files.
+        foreach (var receipt in receipts)
+            foreach (var format in PluginFormats.Supported.Where(format => receipt.Plugins.Any(plugin => format.Matches(plugin.Name))))
+                locations.Add(new InstallTarget(format, NormalizeDirectory(receipt.Directory)));
+
+        var result = new List<UninstallTarget>();
+        foreach (var location in locations)
+        {
+            location.Format.RequireSupported();
+            var configured = NormalizeDirectory(location.Directory);
+            if (!Directory.Exists(configured)) continue;
+            var directory = PluginUninstaller.CanonicalDirectory(configured);
+            var recorded = receipts.Where(receipt => SameDirectory(receipt.Directory, directory))
+                .SelectMany(receipt => receipt.Plugins)
+                .Where(plugin => location.Format.Matches(plugin.Name) && ExistsIncludingLink(Path.Combine(directory, plugin.Name)))
+                .Select(plugin => plugin.Name).ToArray();
+            var asset = release?.Destinations.FirstOrDefault(destination => destination.Target == location)?.Asset
+                ?? (release?.Asset?.Format == location.Format ? release.Asset : null);
+            var names = recorded.Length > 0 ? recorded
+                : PluginVersion.Candidates(repo, directory, asset?.Name, location.Format);
+            names = names.Where(name => IsPluginName(name) && location.Format.Matches(name) &&
+                    ExistsIncludingLink(Path.Combine(directory, name)))
+                .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
+            if (names.Length == 0) continue;
+            var existing = result.FindIndex(target => target.Format == location.Format &&
+                string.Equals(target.Directory, directory, NativePlugin.PathComparison));
+            if (existing >= 0)
+            {
+                var previous = result[existing];
+                result[existing] = previous with
+                {
+                    PluginNames = previous.PluginNames.Concat(names)
+                        .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray()
+                };
+            }
+            else result.Add(PluginUninstaller.Capture(new(location.Format, directory, names)));
+        }
+        return result.ToArray();
+    }
+
+    public void ForgetInstall(Repository repo, UninstallTarget target)
+    {
+        PluginUninstaller.ValidateTarget(target);
+        var names = target.PluginNames.ToHashSet(OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var receipts = ReadReceipts();
+        for (int index = receipts.Count - 1; index >= 0; index--)
+        {
+            var receipt = receipts[index];
+            if (!Same(receipt.Repository, repo.Key) || !SameDirectory(receipt.Directory, target.Directory)) continue;
+            var remaining = receipt.Plugins.Where(plugin => !names.Contains(plugin.Name)).ToArray();
+            if (remaining.Length == 0) receipts.RemoveAt(index);
+            else if (remaining.Length != receipt.Plugins.Length) receipts[index] = receipt with { Plugins = remaining };
+        }
+        Save(receiptsPath, receipts);
+    }
+
+    private static bool ExistsIncludingLink(string path)
+    {
+        try { _ = File.GetAttributes(path); return true; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return false; }
+    }
+
+    private static bool SameDirectory(string first, string second)
+    {
+        first = NormalizeDirectory(first);
+        second = NormalizeDirectory(second);
+        if (string.Equals(first, second, NativePlugin.PathComparison)) return true;
+        return Directory.Exists(first) && Directory.Exists(second) && string.Equals(
+            PluginUninstaller.CanonicalDirectory(first), PluginUninstaller.CanonicalDirectory(second), NativePlugin.PathComparison);
+    }
+
     private List<Receipt> ReadReceipts()
     {
         if (!File.Exists(receiptsPath)) return [];

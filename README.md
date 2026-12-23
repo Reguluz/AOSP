@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md) · [日本語](README.ja.md) · [项目约定与许可声明](AGREEMENT.md#aosp-项目约定与许可声明)
 
-AOSP 是一款轻量级音频插件管理器，支持从 GitHub、GitLab 和 Codeberg 跟踪并安装/更新插件。支持 Windows、Linux 和 macOS 上的 **VST3 / CLAP**，Windows 和 macOS 上的 **AAX**，以及 macOS 上的 **AUv2**。内置简体中文、English、日本語切换与 AOSP 自身版本检测更新。
+AOSP 是一款轻量级音频插件管理器，支持从 GitHub、GitLab 和 Codeberg 跟踪并安装/更新插件，也可卸载已安装的插件。支持 Windows、Linux 和 macOS 上的 **VST3 / CLAP**，Windows 和 macOS 上的 **AAX**，以及 macOS 上的 **AUv2**。内置简体中文、English、日本語切换与 AOSP 自身版本检测更新。
 
 ## 快速开始
 
@@ -27,6 +27,7 @@ AOSP 是一款轻量级音频插件管理器，支持从 GitHub、GitLab 和 Cod
 3. 点击 **Win / Mac / Linux** 筛选最新 Release 支持的平台，再点一次取消。平台标记来自附件、下载链接和发布说明。筛选只影响列表，下载始终按本机系统、架构和所选插件格式匹配。
 4. **设置**中的自动匹配默认开启。确认安装或更新后才开始下载。需要手动安装的插件包由浏览器下载。发现 AOSP 新版本时，点击版本提示并选择 **更新并重启**，即可校验下载包、覆盖当前版本并保留订阅和设置。缺少匹配包或关闭自动匹配时，可前往发布页自行选择。
 5. 可在**设置**中开启登录自启。Windows 会启动到托盘，macOS 会启动到菜单栏，Linux 在登录支持 XDG 自启动的桌面后打开主窗口。点击左上角 **AOSP** 可离线查看项目约定与许可声明。
+6. 在**已安装**列表中点击插件的**卸载**按钮，核对将删除的路径后确认。请先关闭使用该插件的音频宿主；卸载会保留订阅及目录中的其他插件，离线或关闭自动匹配时也可使用。**移除订阅**仍只取消订阅，不删除已安装文件。
 
 **从旧版升级**时请先退出 AOSP。Windows 请保留原有的 `subscriptions.json`。首次读取到旧版 Multi-Compressor 或 J-SONIC-Processor-Suite 订阅时，AOSP 会将其替换为 13 个独立仓库，保留其他订阅并跳过已有项目。此后可单独移除任一插件。
 

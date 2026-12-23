@@ -270,7 +270,7 @@ public sealed partial class LibraryWindow : Window
         }
         int count = library.Plugins.Count(p => p.HasUpdate);
         all.Content = Labels.AllCount(tiles.Count);
-        installed.Content = Labels.InstalledCount(library.Plugins.Count(p => p.LocalVersion != null));
+        installed.Content = Labels.InstalledCount(library.Plugins.Count(p => p.HasInstalledFiles));
         updates.Content = Labels.UpdateCount(count);
         foreach (var button in new[] { all, installed, updates, cards, rows })
             Highlight(button, button == selected || button == (compact ? rows : cards), button == updates && count > 0);
@@ -310,7 +310,7 @@ public sealed partial class LibraryWindow : Window
         var query = search.Text?.Trim() ?? "";
         clear.IsVisible = search.Text?.Length > 0;
         var candidates = library.Plugins.Where(p => selected == all ||
-            (selected == installed ? p.LocalVersion != null : p.HasUpdate)).Select(p => tiles[p]);
+            (selected == installed ? p.HasInstalledFiles : p.HasUpdate)).Select(p => tiles[p]);
         var matches = SuiteView.Filter(candidates, query, platform, selected == all, suiteCard);
         var index = 0;
         foreach (var tile in matches)

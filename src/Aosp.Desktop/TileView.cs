@@ -66,7 +66,7 @@ public sealed partial class LibraryWindow
             visit.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             ToolTip.SetTip(visit, tile.Detail);
             frame.Padding = new(16, 14);
-            frame.Child = Columns("2.5*,1.14*,.95*,.95*,.82*,154", visit, state, local, latest, host, actions);
+            frame.Child = Columns("2.5*,1.14*,.95*,.95*,.82*,198", visit, state, local, latest, host, actions);
         }
         else
         {
@@ -140,6 +140,16 @@ public sealed partial class LibraryWindow
             action.Background = tile.CanAct ? Ink : Brush.Parse("#212328");
             action.Foreground = tile.CanAct ? BaseColor : Ink;
         }
+        var uninstall = Symbol("", Labels.Uninstall, () => _ = ShowUninstall(tile));
+        uninstall.Content = new Avalonia.Controls.Shapes.Path
+        {
+            Stroke = Dim,
+            StrokeThickness = 1,
+            Data = Geometry.Parse("M1,5 L7,2 L13,5 V13 H1 Z M1,5 H13 M4,9 H10")
+        };
+        uninstall.Margin = new(8, 0, 0, 0);
+        uninstall.IsVisible = tile.CanUninstall;
+        uninstall.IsEnabled = tile.CanUninstall;
         var remove = Symbol("", Labels.Remove, () => Remove(tile));
         remove.Content = new Avalonia.Controls.Shapes.Path
         {
@@ -148,7 +158,7 @@ public sealed partial class LibraryWindow
             Data = Geometry.Parse("M0,3 H14 M5,3 V1 H9 V3 M2,4 L3,14 H11 L12,4 M5,6 V12 M9,6 V12")
         };
         remove.Margin = new(8, 0, 0, 0);
-        return Columns("*,Auto", action, remove);
+        return Columns("*,Auto,Auto", action, uninstall, remove);
     }
 
     private void ShowSuite()
@@ -223,6 +233,44 @@ public sealed partial class LibraryWindow
                 UnauthorizedAccessException => Labels.WriteFailed(ex.Message),
                 _ => ex.Message
             };
+            Render();
+        }
+        if (!library.HasPendingInstalls && !lifetime.IsCancellationRequested) await Refresh(false);
+    }
+
+    private bool preparingUninstall;
+
+    private async Task ShowUninstall(DesktopTile tile)
+    {
+        if (!tile.CanUninstall || preparingUninstall || overlay != null) return;
+        preparingUninstall = true;
+        try
+        {
+            var targets = await library.PrepareUninstallAsync(tile.Plugin, lifetime.Token);
+            if (lifetime.IsCancellationRequested || overlay != null) return;
+            if (targets.Length == 0) { Info(Labels.Uninstall, Labels.NoInstalledPlugins); return; }
+            var paths = string.Join("\n", targets.SelectMany(target => target.PluginNames
+                .Select(name => System.IO.Path.Combine(target.Directory, name))));
+            var prompt = Labels.UninstallConfirm(tile.Name) + "\n\n" + paths + "\n\n" + Labels.UninstallInfo;
+            Dialog(Labels.Uninstall + " " + tile.Name, DialogText(prompt), Labels.Uninstall,
+                () => _ = Uninstall(tile, targets));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!lifetime.IsCancellationRequested && overlay == null) Info(Labels.UninstallFailed, ex.Message);
+        }
+        finally { preparingUninstall = false; }
+    }
+
+    private async Task Uninstall(DesktopTile tile, UninstallTarget[] targets)
+    {
+        tile.InstallError = null;
+        try { await library.UninstallAsync(new PluginUninstaller(), tile.Plugin, targets, lifetime.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            tile.InstallError = Labels.UninstallFailed + " " + ex.Message;
             Render();
         }
         if (!library.HasPendingInstalls && !lifetime.IsCancellationRequested) await Refresh(false);

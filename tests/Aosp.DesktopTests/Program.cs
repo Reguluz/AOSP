@@ -335,6 +335,73 @@ try
     search.Text = "";
     WaitFor(SuiteReady);
     window.Close();
+
+    var uninstallRoot = root.CreateSubdirectory("uninstall");
+    var currentFolder = uninstallRoot.CreateSubdirectory("current").FullName;
+    var previousFolder = uninstallRoot.CreateSubdirectory("previous").FullName;
+    var uninstallStore = new LibraryStore(uninstallRoot.FullName, uninstallRoot.FullName);
+    File.WriteAllText(uninstallStore.SubscriptionsPath, """["hachysu/iriscope"]""");
+    uninstallStore.SavePreferences([new(PluginFormat.VST3, true, [currentFolder])], Labels.Chinese, autoDownload: true);
+    var repository = Repository.Parse("hachysu/iriscope");
+    var installedPaths = new[] { currentFolder, previousFolder }.Select(folder => Path.Combine(folder, "Iriscope.vst3")).ToArray();
+    foreach (var path in installedPaths)
+    {
+        File.WriteAllText(path, "installed plugin fixture");
+        uninstallStore.RecordInstall(repository, "v1.1", Path.GetDirectoryName(path)!, [Path.GetFileName(path)]);
+    }
+    var uninstallFeed = new DemoFeed();
+    window = new LibraryWindow(uninstallStore, uninstallFeed);
+    window.Show();
+    WaitFor(() => Tiles().Length == 1 && Tiles()[0].DataContext is PluginTileState { Current: true, CanAct: false, CanUninstall: true });
+    void OpenUninstall()
+    {
+        var button = Controls<Button>().Single(b => b.IsEffectivelyVisible &&
+            Avalonia.Automation.AutomationProperties.GetName(b) == Labels.Uninstall);
+        if (!button.IsEnabled) throw new Exception("Uninstall must be enabled for installed plugins");
+        // A second click while preparing must not skip the confirmation or start another operation.
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitFor(() => Controls<TextBlock>().Any(t => t.Text == Labels.UninstallConfirm("Iriscope")));
+        CheckDialogLayout();
+        var text = string.Join("\n", Controls<TextBlock>().Select(t => t.Text));
+        if (installedPaths.Any(path => !text.Contains(path)) || !text.Contains(Labels.UninstallInfo))
+            throw new Exception("Uninstall confirmation must include every current and historical installation path");
+        if (installedPaths.Any(path => !File.Exists(path))) throw new Exception("Uninstall ran before confirmation");
+    }
+    OpenUninstall();
+    Click(Labels.Cancel);
+    if (installedPaths.Any(path => !File.Exists(path)) || uninstallStore.LoadSubscriptions().Count != 1)
+        throw new Exception("Cancelled uninstall changed installed files or subscriptions");
+    Click(Labels.Settings);
+    Controls<ComboBox>().Single().SelectedIndex = 1;
+    Controls<CheckBox>().Single(c => Equals(c.Content, Labels.AutoDownload)).IsChecked = false;
+    Click(Labels.Save);
+    WaitFor(() => Tiles()[0].DataContext is PluginTileState { Supported: false, CanUninstall: true });
+    if (Labels.Language != Labels.English) throw new Exception("Uninstall language did not change to English");
+    OpenUninstall();
+    Click(Labels.Cancel);
+    uninstallFeed.FailLookup = true;
+    Click(Labels.Settings);
+    Controls<ComboBox>().Single().SelectedIndex = 2;
+    Click(Labels.Save);
+    WaitFor(() => Tiles()[0].DataContext is PluginTileState { Plugin.Error: not null, CanUninstall: true });
+    if (Labels.Language != Labels.Japanese) throw new Exception("Uninstall language did not change to Japanese");
+    Click(Labels.InstalledCount(1));
+    OpenUninstall();
+    Click(Labels.Uninstall);
+    WaitFor(() => Tiles().Length == 0 && Controls<Button>().Any(b => Equals(b.Content, Labels.InstalledCount(0))));
+    if (installedPaths.Any(File.Exists) || uninstallStore.LoadSubscriptions().Single() != repository ||
+        uninstallStore.GetLocalVersion(repository, currentFolder) != null ||
+        uninstallStore.GetLocalVersion(repository, previousFolder) != null)
+        throw new Exception("Uninstall must delete the approved files and receipts while retaining the subscription");
+    Click(Labels.AllCount(1));
+    WaitFor(() => Tiles().Length == 1 && Tiles()[0].DataContext is PluginTileState { Plugin.LocalVersion: null, CanUninstall: false });
+    uninstallFeed.FailLookup = false;
+    Click(Labels.Settings);
+    Controls<CheckBox>().Single(c => Equals(c.Content, Labels.AutoDownload)).IsChecked = true;
+    Click(Labels.Save);
+    WaitFor(() => Tiles()[0].DataContext is PluginTileState tile && tile.CanAct && tile.Action == Labels.Install);
+    window.Close();
     Console.WriteLine("PASS DesktopTests");
 }
 finally { root.Delete(true); }
@@ -360,12 +427,15 @@ sealed class SelfUpdateFeed : HttpMessageHandler
 sealed class DemoFeed : HttpMessageHandler
 {
     public bool FailDownload { get; set; }
+    public bool FailLookup { get; set; }
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         if (request.RequestUri!.AbsolutePath.EndsWith(".atom"))
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified));
         if (request.RequestUri.AbsolutePath.Contains("/releases/download/"))
             return FailDownload ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)) : HoldDownload(token);
+        if (FailLookup)
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
         bool suite = request.RequestUri.Segments[^2].TrimEnd('/').StartsWith("J-SONIC-");
         var platform = OperatingSystem.IsMacOS() ? "macos-universal" : OperatingSystem.IsWindows() ? "win-x64" : "linux";
         var version = suite ? "0.8.5" : "v1.1";

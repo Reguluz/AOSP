@@ -42,6 +42,11 @@ public partial class App : Application
             Shutdown(PluginInstaller.RunElevated(e.Args));
             return;
         }
+        if (e.Args.FirstOrDefault() == "--uninstall-elevated")
+        {
+            Shutdown(PluginUninstaller.RunElevated(e.Args));
+            return;
+        }
         bool background = e.Args.Contains("--background");
         var name = @"Local\AOSP.Show." + WindowsIdentity.GetCurrent().User!.Value;
         wake = new EventWaitHandle(false, EventResetMode.AutoReset, name, out bool first);
@@ -219,6 +224,22 @@ public partial class App : Application
         try
         {
             return await Library.InstallAsync(new PluginInstaller(http), plugin, release, directory, lifetime.Token);
+        }
+        finally
+        {
+            if (!Library.HasPendingInstalls && !Exiting)
+            {
+                if (closing) FinishExit();
+                else Refresh();
+            }
+        }
+    }
+
+    public async Task UninstallAsync(PluginStatus plugin, UninstallTarget[] approved)
+    {
+        try
+        {
+            await Library.UninstallAsync(new PluginUninstaller(), plugin, approved, lifetime.Token);
         }
         finally
         {

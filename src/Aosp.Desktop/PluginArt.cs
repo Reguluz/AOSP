@@ -11,13 +11,13 @@ internal sealed class DesktopTile(PluginStatus plugin, PluginLibrary library) : 
 {
     // Retain the visual while other downloads report progress or a filter changes.
     private record ViewState(bool Compact, string Language, PluginRelease? Release, string Local, string Latest, string Size,
-        string State, string Detail, bool CanAct, int Position, int Percent, bool Supported);
+        string State, string Detail, bool CanAct, bool CanUninstall, int Position, int Percent, bool Supported);
     private ViewState? rendered;
     private Border? view;
 
     public Border View(Func<DesktopTile, Border> build)
     {
-        var state = new ViewState(Compact, Labels.Language, Release, Local, Latest, Size, State, Detail, CanAct, QueuePosition, Percent, Supported);
+        var state = new ViewState(Compact, Labels.Language, Release, Local, Latest, Size, State, Detail, CanAct, CanUninstall, QueuePosition, Percent, Supported);
         if (state != rendered)
         {
             view = build(this);

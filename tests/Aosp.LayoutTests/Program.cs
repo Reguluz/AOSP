@@ -44,6 +44,7 @@ internal static class Program
                     Platforms = stereo ? ReleasePlatform.Win | ReleasePlatform.Mac : ReleasePlatform.Win
                 };
             }
+            var offline = false;
             app.Configure(store, (_, repo, _) =>
             {
                 if (repo == AppUpdateChecker.DefaultRepository)
@@ -51,6 +52,7 @@ internal static class Program
                     var appAsset = new ReleaseAsset("AOSP-v1.2.0-win-x64.zip", repo.Url + "/releases/download/v1.2.0/AOSP-v1.2.0-win-x64.zip", 30_408_704, "sha256:" + new string('a', 64));
                     return Task.FromResult(new PluginRelease("v1.2.0", repo.Url + "/releases/tag/v1.2.0", false, appAsset, null));
                 }
+                if (offline) throw new HttpRequestException("Offline test fixture");
                 return Task.FromResult(Demo(repo));
             }, currentVersion: "1.1.0");
             Task.Run(() => app.Library.CheckAsync(default)).GetAwaiter().GetResult();
@@ -146,7 +148,11 @@ internal static class Program
             var frame = new DispatcherFrame();
             var test = Dispatcher.CurrentDispatcher.InvokeAsync(async () =>
             {
-                try { await CheckQueue(app.Library, window, args); }
+                try
+                {
+                    await CheckQueue(app.Library, window, args);
+                    await CheckUninstall(app, window, store, root, args, value => offline = value);
+                }
                 finally { frame.Continue = false; }
             }).Task.Unwrap();
             Dispatcher.PushFrame(frame);
@@ -171,7 +177,7 @@ internal static class Program
             if (!Equals(window.AcceptButton.Content, Labels.UpdateSelected) || !window.Message.Text.Contains("0.8.4 → 0.8.5") ||
                 !window.Message.Text.Contains("Kuo Stereo") || window.Message.Text.Contains("Kuo Velvet"))
                 throw new Exception("Wrong suite selection");
-            Console.WriteLine("PASS WPF layout, update, queue and cancel controls");
+            Console.WriteLine("PASS WPF layout, update, queue, cancel and uninstall controls");
         }
         finally { root.Delete(true); }
     }
@@ -221,6 +227,92 @@ internal static class Program
             if (tile.Busy || !tile.CanAct || tile.InstallError != null) throw new Exception("Tile stuck after cancellation");
         }
         if (library.HasPendingInstalls || !iris.Updating) throw new Exception("Canceled update changed the local version");
+    }
+
+    private static async Task CheckUninstall(App app, MainWindow window, LibraryStore store, DirectoryInfo root,
+        string[] args, Action<bool> offline)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var repository = Repository.Parse("hachysu/iriscope");
+        var previous = root.CreateSubdirectory("previous-install").FullName;
+        var installedPaths = new[] { root.FullName, previous }.Select(folder => Path.Combine(folder, "Iriscope.vst3")).ToArray();
+        foreach (var path in installedPaths)
+        {
+            File.WriteAllText(path, "installed plugin fixture");
+            store.RecordInstall(repository, "v1.1", Path.GetDirectoryName(path)!, [Path.GetFileName(path)]);
+        }
+        await app.Library.CheckAsync(timeout.Token);
+        window.Render();
+        PluginTile Iris() => window.Items.Items.Cast<PluginTile>().Single(t => t.Plugin.Repository == repository);
+        if (Iris() is not { Current: true, CanAct: false, CanUninstall: true })
+            throw new Exception("A current plugin must still support uninstall");
+        async Task WaitFor(Func<bool> ready)
+        {
+            while (true)
+            {
+                window.Render();
+                window.Frame.UpdateLayout();
+                if (ready()) return;
+                await Task.Delay(10, timeout.Token);
+            }
+        }
+        async Task OpenUninstall()
+        {
+            var button = Buttons(window.Items).Single(b => b.Visibility == Visibility.Visible &&
+                System.Windows.Automation.AutomationProperties.GetName(b) == Labels.Uninstall);
+            if (!button.IsEnabled) throw new Exception("Installed plugin uninstall button is disabled");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitFor(() => window.Overlay.Visibility == Visibility.Visible &&
+                Equals(window.AcceptButton.Content, Labels.Uninstall));
+            if (installedPaths.Any(path => !window.Message.Text.Contains(path)) ||
+                !window.Message.Text.Contains(Labels.UninstallInfo) || installedPaths.Any(path => !File.Exists(path)))
+                throw new Exception("Uninstall confirmation must list all paths without deleting files");
+        }
+        await OpenUninstall();
+        window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (installedPaths.Any(path => !File.Exists(path)) || store.LoadSubscriptions().Count != 2)
+            throw new Exception("Canceling uninstall changed installed files or subscriptions");
+
+        store.SavePreferences(store.Preferences(), Labels.English, autoDownload: false);
+        Labels.Use(Labels.English);
+        window.ApplyLanguage();
+        await app.Library.CheckAsync(timeout.Token);
+        window.Render();
+        CheckLayout(window, 812, 460, "uninstall-manual-en", args);
+        if (Iris() is not { Supported: false, CanUninstall: true })
+            throw new Exception("Manual download mode must allow uninstall");
+        await OpenUninstall();
+        window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        offline(true);
+        Labels.Use(Labels.Japanese);
+        window.ApplyLanguage();
+        await app.Library.CheckAsync(timeout.Token);
+        window.Render();
+        CheckLayout(window, 812, 460, "uninstall-offline-ja", args);
+        if (Iris() is not { Plugin.Error: not null, CanUninstall: true })
+            throw new Exception("Offline release checks must not prevent uninstall");
+        window.Installed.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await OpenUninstall();
+        window.AcceptButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitFor(() => !app.Library.HasPendingInstalls && !app.Library.Checking && window.Items.Items.Count == 0 &&
+            Equals(window.Installed.Content, Labels.InstalledCount(0)));
+        if (installedPaths.Any(File.Exists) || store.LoadSubscriptions().Count != 2 ||
+            !store.LoadSubscriptions().Contains(repository) ||
+            store.GetLocalVersion(repository, root.FullName) != null || store.GetLocalVersion(repository, previous) != null)
+            throw new Exception("Uninstall did not remove the files and receipts while retaining subscriptions");
+
+        window.All.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (Iris().CanUninstall) throw new Exception("Uninstalled plugin still has an uninstall action");
+        offline(false);
+        store.SavePreferences(store.Preferences(), Labels.Chinese, autoDownload: true);
+        Labels.Use(Labels.Chinese);
+        window.ApplyLanguage();
+        await app.Library.CheckAsync(timeout.Token);
+        window.Render();
+        if (!Iris().CanAct || Iris().Action != Labels.Install)
+            throw new Exception("Uninstalled plugin cannot be installed again");
     }
 
     private static IEnumerable<Button> Buttons(DependencyObject parent)

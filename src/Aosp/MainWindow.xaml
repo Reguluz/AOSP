@@ -38,14 +38,19 @@
     <DataTemplate x:Key="Actions">
         <Grid Height="36">
           <Grid x:Name="Ready">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Button Style="{StaticResource Action}" AutomationProperties.Name="{Binding Action}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding ActionIcon}" Style="{StaticResource Symbol}" Margin="0,0,8,0" FontSize="14"/>
                     <TextBlock Text="{Binding Action}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="RemoveButton" Grid.Column="1" Margin="8,0,0,0" Click="Remove" ToolTip="{DynamicResource Labels.Remove}" AutomationProperties.Name="{DynamicResource Labels.Remove}"
+            <Button x:Name="UninstallButton" Grid.Column="1" Margin="8,0,0,0" Click="Uninstall" ToolTip="{DynamicResource Labels.Uninstall}" AutomationProperties.Name="{DynamicResource Labels.Uninstall}"
+                    Style="{StaticResource IconButton}" IsEnabled="{Binding CanUninstall}" Visibility="{Binding CanUninstall,Converter={StaticResource Visible}}">
+                <Path Stroke="{StaticResource Dim}" StrokeThickness="1" Width="14" Height="15"
+                      Data="M1,5 L7,2 L13,5 V13 H1 Z M1,5 H13 M4,9 H10"/>
+            </Button>
+            <Button x:Name="RemoveButton" Grid.Column="2" Margin="8,0,0,0" Click="Remove" ToolTip="{DynamicResource Labels.Remove}" AutomationProperties.Name="{DynamicResource Labels.Remove}"
                     Style="{StaticResource IconButton}" Content="&#xE74D;" FontSize="14"/>
           </Grid>
           <Grid Visibility="{Binding Busy,Converter={StaticResource Visible}}">
@@ -166,7 +171,7 @@
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2.5*"/><ColumnDefinition Width="1.14*"/><ColumnDefinition Width=".95*"/>
-                    <ColumnDefinition Width=".95*"/><ColumnDefinition Width=".74*"/><ColumnDefinition Width="154"/>
+                    <ColumnDefinition Width=".95*"/><ColumnDefinition Width=".74*"/><ColumnDefinition Width="198"/>
                 </Grid.ColumnDefinitions>
                 <Button Click="Visit" Style="{StaticResource Plain}" Foreground="{StaticResource Ink}" HorizontalContentAlignment="Stretch"
                         Height="52" Padding="0" ToolTip="{Binding Detail}" Margin="0,0,8,0">
