@@ -26,23 +26,16 @@ internal sealed class DesktopTile(PluginStatus plugin, PluginLibrary library) : 
         return view!;
     }
 
-    private string? requested;
     private Bitmap? avatar;
     private Image Image { get; set; } = new();
 
-    public async Task LoadAsync(HttpClient http, CancellationToken token)
+    public async Task LoadAsync(HttpClient http, CancellationToken token, Action changed)
     {
-        if (IsIris || IsSuite || Release?.IconUrl is not { } url || requested == url) return;
-        requested = url;
         try
         {
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(10));
-            using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
-            response.EnsureSuccessStatusCode();
-            await response.Content.LoadIntoBufferAsync(2 * 1024 * 1024, deadline.Token);
-            using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
-            if (requested != url || token.IsCancellationRequested) return;
+            using var stream = (avatar == null ? OpenIcon() : null) ?? await LoadArtworkAsync(http, changed, token);
+            if (stream == null || token.IsCancellationRequested) return;
+            avatar?.Dispose();
             avatar = Bitmap.DecodeToWidth(stream, 128);
             Image.Source = avatar;
         }

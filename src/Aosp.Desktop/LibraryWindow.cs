@@ -266,7 +266,7 @@ public sealed partial class LibraryWindow : Window
         {
             if (!tiles.TryGetValue(plugin, out var tile)) tiles[plugin] = tile = new DesktopTile(plugin, library);
             tile.Compact = compact;
-            _ = tile.LoadAsync(http, lifetime.Token);
+            _ = tile.LoadAsync(http, lifetime.Token, Render);
         }
         int count = library.Plugins.Count(p => p.HasUpdate);
         all.Content = Labels.AllCount(tiles.Count);

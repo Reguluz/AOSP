@@ -8,15 +8,13 @@ namespace Aosp;
 public sealed class PluginTile : PluginTileState, INotifyPropertyChanged
 {
     private readonly HttpClient http;
-    private readonly bool hasArtwork;
-    private string? avatarRequest;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public PluginTile(PluginStatus plugin, PluginLibrary library, HttpClient http) : base(plugin, library)
     {
         this.http = http;
-        hasArtwork = IsSuite || IsIris;
-        Icon = PluginArt.Create(IsSuite, IsIris, Name);
+        using var stream = OpenIcon();
+        Icon = stream == null ? PluginArt.Create(IsSuite, IsIris, Name) : Decode(stream);
     }
 
     public ImageSource Icon { get; private set; }
@@ -27,32 +25,31 @@ public sealed class PluginTile : PluginTileState, INotifyPropertyChanged
     public void Update()
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
-        if (!hasArtwork && Plugin.Release?.IconUrl is { } url && url != avatarRequest)
-        {
-            avatarRequest = url;
-            LoadAvatar(url);
-        }
+        LoadAvatar();
     }
 
-    private async void LoadAvatar(string url)
+    private async void LoadAvatar()
     {
         try
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
-            response.EnsureSuccessStatusCode();
-            await response.Content.LoadIntoBufferAsync(2 * 1024 * 1024, deadline.Token);
-            using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = 128;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            Icon = image;
+            using var stream = await LoadArtworkAsync(http,
+                () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Detail))), CancellationToken.None);
+            if (stream == null) return;
+            Icon = Decode(stream);
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Icon)));
         }
-        catch (Exception) { /* The generated monogram stays available offline. */ }
+        catch (Exception) { /* Keep the offline badge. */ }
+    }
+
+    private static BitmapImage Decode(Stream stream)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.DecodePixelWidth = 128;
+        image.StreamSource = stream;
+        image.EndInit();
+        image.Freeze();
+        return image;
     }
 }

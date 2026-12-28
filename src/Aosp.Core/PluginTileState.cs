@@ -2,6 +2,51 @@ namespace Aosp.Core;
 
 public class PluginTileState(PluginStatus plugin, PluginLibrary library)
 {
+    private PluginMetadata? metadata = PluginMetadata.Find(plugin.Repository);
+    private DateTimeOffset retryAfter;
+    private bool loading;
+    protected Stream? OpenIcon() => Suite == null && metadata?.Icon is { } icon && !icon.StartsWith("https://")
+        ? typeof(PluginMetadata).Assembly.GetManifestResourceStream("Aosp.Core.Icons." + icon) : null;
+
+    protected async Task<Stream?> LoadArtworkAsync(HttpClient http, Action changed, CancellationToken token)
+    {
+        var repo = Plugin.Repository;
+        if (Suite != null || repo.Host != "github.com" || loading || DateTimeOffset.UtcNow < retryAfter ||
+            PluginMetadata.Find(repo) != null) return null;
+        loading = true;
+        retryAfter = DateTimeOffset.UtcNow.AddMinutes(10);
+        try
+        {
+            if (metadata == null)
+            {
+                try
+                {
+                    metadata = await PluginMetadata.FetchAsync(repo, http, token);
+                    await Task.Yield();
+                    if (!token.IsCancellationRequested) changed();
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.RegularExpressions.RegexMatchTimeoutException) { }
+            }
+            foreach (var url in new[] { metadata?.Icon, Release?.IconUrl ?? $"https://github.com/{repo.Owner}.png?size=96" }.OfType<string>().Distinct())
+            {
+                try
+                {
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(10));
+                    using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+                    response.EnsureSuccessStatusCode();
+                    await response.Content.LoadIntoBufferAsync(2 * 1024 * 1024, deadline.Token);
+                    var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+                    if (metadata != null) retryAfter = DateTimeOffset.MaxValue;
+                    return new MemoryStream(bytes);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
+            }
+            return null;
+        }
+        finally { loading = false; }
+    }
+
     public SuiteView? Suite { get; internal set; }
     public bool Selectable => Supported && CanAct && Plugin.Error == null;
     public string ChoiceVersion => Plugin.HasUpdate ? $"{Local} → {Latest}" : Latest;
@@ -30,7 +75,7 @@ public class PluginTileState(PluginStatus plugin, PluginLibrary library)
         _ => "GITHUB"
     };
     public string? InstallError { get; set; }
-    public string Detail => Suite != null ? Labels.Suite : InstallError ?? Plugin.Error ?? DownloadOnly?.Name ?? (Release != null && !library.AutoDownload ? Labels.ManualDownload :
+    public string Detail => Suite != null ? Labels.Suite : InstallError ?? Plugin.Error ?? metadata?.Description ?? DownloadOnly?.Name ?? (Release != null && !library.AutoDownload ? Labels.ManualDownload :
         library.Targets.Count > 1 && Release != null ? Release.FormatSummary :
         Release is { Asset: null } ? (OperatingSystem.IsWindows() ? Labels.NoWindowsPackage : Labels.NoPackage) :
         JSonic.IsSuite(Plugin.Repository) ? Labels.Suite :

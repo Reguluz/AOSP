@@ -14,6 +14,7 @@ var groups = new Dictionary<string, Func<Task>>(StringComparer.OrdinalIgnoreCase
     [nameof(LibraryTests)] = LibraryTests.RunAsync,
     [nameof(QueueTests)] = QueueTests.RunAsync,
     [nameof(ReleaseTests)] = ReleaseTests.RunAsync,
+    [nameof(MetadataTests)] = MetadataTests.RunAsync,
     [nameof(StorageTests)] = StorageTests.RunAsync
 };
 foreach (var group in args.Length == 0 ? groups.Keys.ToArray() : args)
