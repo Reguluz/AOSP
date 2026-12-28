@@ -75,9 +75,10 @@ public class PluginTileState(PluginStatus plugin, PluginLibrary library)
         _ => "GITHUB"
     };
     public string? InstallError { get; set; }
-    public string Detail => Suite != null ? Labels.Suite : InstallError ?? Plugin.Error ?? metadata?.Description ?? DownloadOnly?.Name ?? (Release != null && !library.AutoDownload ? Labels.ManualDownload :
+    public string Detail => Suite != null ? Labels.Suite : InstallError ?? Plugin.Error ?? metadata?.Description ?? (Plugin.AvailableHere == false ? Labels.NoPackage :
+        DownloadOnly != null ? DownloadOnly.Name : Release != null && !library.AutoDownload ? Labels.ManualDownload :
         library.Targets.Count > 1 && Release != null ? Release.FormatSummary :
-        Release is { Asset: null } ? (OperatingSystem.IsWindows() ? Labels.NoWindowsPackage : Labels.NoPackage) :
+        Release is { Asset: null } ? Labels.OtherFormats :
         JSonic.IsSuite(Plugin.Repository) ? Labels.Suite :
         IsIris ? Labels.Iris : Release?.Asset?.Name ?? Plugin.Repository.Key);
     public string Local => Suite?.Installed ?? Plugin.LocalVersion ?? (Plugin.HasInstalledFiles ? Labels.OtherLocation : Labels.Missing);
@@ -102,8 +103,8 @@ public class PluginTileState(PluginStatus plugin, PluginLibrary library)
         (Plugin.Error != null ? !library.Checking : Release != null && (!Current || !Supported)));
     public string State => Suite?.State ?? (Cancelling ? Labels.CancelState : Uninstalling ? Labels.UninstallState : Active ? (Percent >= 90 ? Labels.InstallState : Percent >= 85 ? Labels.VerifyState : Labels.DownloadState) :
         Busy ? Labels.Queued : InstallError != null ? Labels.Failed : Plugin.Error != null ? Labels.CheckFailed : Release == null ? Labels.CheckState :
-        !Supported ? Labels.Manual : Updating ? Labels.Updates : Current ? Labels.Installed : Labels.Ready);
-    public string Tint => InstallError != null || Plugin.Error != null ? "#FFAF80" : Current ? "#69D5AA" : "#86B4FF";
+        Plugin.AvailableHere == false ? Labels.NotAvailable : !Supported ? Labels.Manual : Updating ? Labels.Updates : Current ? Labels.Installed : Labels.Ready);
+    public string Tint => InstallError != null || Plugin.Error != null || Plugin.AvailableHere == false ? "#FFAF80" : Current ? "#69D5AA" : "#86B4FF";
     public string Action => Suite != null ? Labels.Expand : Plugin.Error != null ? Labels.Retry : Release == null ? Labels.Checking :
         DownloadOnly != null ? Labels.DownloadApp : !Supported ? Labels.ViewRelease :
         Updating ? Labels.Update : Current ? Labels.Current : Labels.Install;

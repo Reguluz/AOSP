@@ -37,7 +37,7 @@ public partial class MainWindow : Window
         suiteCard = SuiteView.Card(p => new PluginTile(p, Library, app.Http));
         InitializeComponent();
         ApplyLanguage();
-        selected = All;
+        selected = Available;
         Items.ItemTemplate = (DataTemplate)Resources["CardTemplate"];
         SizeChanged += (_, _) => UpdateColumns();
         Library.Changed += () => { if (IsVisible) Render(); };
@@ -109,10 +109,12 @@ public partial class MainWindow : Window
 
         int updates = Library.Plugins.Count(p => p.HasUpdate);
         int installed = Library.Plugins.Count(p => p.HasInstalledFiles);
+        Available.Content = Labels.CompatibleCount(Library.Plugins.Count(p => p.AvailableHere == true));
+        Unavailable.Content = Labels.IncompatibleCount(Library.Plugins.Count(p => p.AvailableHere == false));
         All.Content = Labels.AllCount(tiles.Count);
         Installed.Content = Labels.InstalledCount(installed);
         Updates.Content = Labels.UpdateCount(updates);
-        foreach (var button in new[] { All, Installed, Updates, Win, Mac, Linux, Cards, Rows })
+        foreach (var button in new[] { Available, Unavailable, All, Installed, Updates, Win, Mac, Linux, Cards, Rows })
         {
             var active = button == selected || button == platform || button == (compact ? Rows : Cards);
             button.Background = active ? (Brush)FindResource("Ink") : Brushes.Transparent;
@@ -159,9 +161,10 @@ public partial class MainWindow : Window
         var query = Search.Text.Trim();
         var os = platform == Win ? ReleasePlatform.Win : platform == Mac ? ReleasePlatform.Mac :
             platform == Linux ? ReleasePlatform.Linux : ReleasePlatform.Unknown;
-        var candidates = Library.Plugins.Where(p => selected == All ||
+        var candidates = Library.Plugins.Where(p => selected == Available ? p.AvailableHere == true :
+            selected == Unavailable ? p.AvailableHere == false : selected == All ||
             (selected == Installed ? p.HasInstalledFiles : p.HasUpdate)).Select(p => tiles[p]);
-        var matches = SuiteView.Filter(candidates, query, os, selected == All, suiteCard);
+        var matches = SuiteView.Filter(candidates, query, os, selected == All || selected == Available, suiteCard);
         if (matches.Contains(suiteCard)) suiteCard.Update();
         if (Items.ItemsSource is not List<PluginTile> old || !old.SequenceEqual(matches))
             Items.ItemsSource = matches;
@@ -176,7 +179,8 @@ public partial class MainWindow : Window
         else
         {
             EmptyText.Text = query.Length > 0 || platform != null ? Labels.NoMatch : selected == Updates ? Labels.UpToDate :
-                selected == Installed ? Labels.NoLocal : Labels.NoSubscriptions;
+                selected == Installed ? Labels.NoLocal : tiles.Count == 0 || selected == All ? Labels.NoSubscriptions :
+                Library.Checking ? Labels.CheckingUpdates : selected == Available ? Labels.NoAvailable : Labels.NoUnavailable;
             EmptyAction.Content = tiles.Count == 0 ? Labels.Subscribe : Labels.ViewAll;
         }
     }

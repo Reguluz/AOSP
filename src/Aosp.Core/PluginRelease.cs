@@ -3,6 +3,7 @@ namespace Aosp.Core;
 public sealed record PluginRelease(string Version, string Url, bool Prerelease, ReleaseAsset? Asset, string? IconUrl)
 {
     internal IReadOnlyDictionary<PluginFormat, ReleaseAsset?>? Available { get; init; }
+    internal bool HasManualPackage { get; init; }
     public ReleaseAsset? DownloadOnly { get; init; }
     public ReleasePlatform Platforms { get; init; }
     public string AppUpdateUrl(bool autoDownload) => autoDownload && Asset != null ? Asset.Url : Url;

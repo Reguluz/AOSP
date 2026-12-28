@@ -22,6 +22,8 @@ This exception applies only to AOSP. Stop if macOS says the app is damaged or wi
 
 ## Usage
 
+The default **Available** view shows plugins with a package for your OS and CPU architecture in the latest release, including manual installers. **Unavailable** lists subscriptions with no matching package. **All** also includes pending and failed checks.
+
 1. Open **Settings** to switch UI language, select plugin formats, and configure one or more install folders (Windows default VST3 path: `C:\Program Files\Common Files\VST3`).
 2. Click **Subscribe** to add a repository URL (or use **Edit JSON** to edit `subscriptions.json` and press **F5**). Close your audio host before clicking **Install** or **Update**, then rescan plugins afterward.
 3. Click **Win / Mac / Linux** to filter by the platforms listed in release assets, download links and notes. Click again to clear. The filter only changes the list. Downloads follow this device’s OS, CPU architecture and selected plugin formats.

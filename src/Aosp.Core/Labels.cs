@@ -128,6 +128,11 @@ public static class Labels
     public static string UpdateSelected => Pick("更新所选插件", "Update selected", "選択したプラグインを更新");
     public static string InstallSelected => Pick("安装所选插件", "Install selected", "選択したプラグインを導入");
     public static string SuiteCount(int count) => Pick($"{count} 款插件", $"Plugins   {count}", $"{count} 件のプラグイン");
+    public static string NotAvailable => Pick("不可用", "Unavailable", "利用不可");
+    public static string CompatibleCount(int count) => Pick($"可用   {count}", $"Available   {count}", $"利用可能   {count}");
+    public static string IncompatibleCount(int count) => $"{NotAvailable}   {count}";
+    public static string NoAvailable => Pick("未找到适用于本机的插件", "No compatible plugins found", "この端末で利用できるプラグインはありません");
+    public static string NoUnavailable => Pick("没有标记为不可用的插件", "No plugins marked unavailable", "利用不可のプラグインはありません");
     public static string AllCount(int count) => Pick($"全部插件   {count}", $"All   {count}", $"すべて   {count}");
     public static string InstalledCount(int count) => Pick($"已安装   {count}", $"Installed   {count}", $"導入済み   {count}");
     public static string UpdateCount(int count) => Pick($"可更新   {count}", $"Updates   {count}", $"更新あり   {count}");
@@ -179,7 +184,7 @@ public static class Labels
     public static string SettingsFailed => Pick("无法读取设置", "Could not read settings", "設定を読み込めませんでした");
     public static string Ok => Pick("知道了", "OK", "OK");
     public static string Restore => Pick("还原", "Restore", "元のサイズに戻す");
-    public static string NoWindowsPackage => Pick("未找到兼容的 Windows x64 发布包。", "No compatible Windows x64 package.", "対応する Windows x64 パッケージがありません。");
+    public static string OtherFormats => Pick("本机有其他格式可用，请检查格式设置或查看发布页。", "Other formats are available. Check your settings or the release page.", "別の形式が利用できます。設定またはリリースページを確認してください。");
     public static string Suite => Pick("J-Sonic 音频效果器与合成器套件", "J-Sonic effects and synthesizers", "J-Sonic エフェクト＆シンセサイザースイート");
     public static string Iris => Pick("立体声声场分析与声音隔离工具  ·  免费闭源", "Stereo analysis and isolation · Proprietary freeware", "ステレオ音場解析・分離ツール  ·  無料クローズドソース");
     public static string Missing => Pick("未安装", "Not installed", "未導入");

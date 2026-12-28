@@ -291,6 +291,8 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
         var release = new PluginRelease(tag, page, prerelease, asset, icon)
         {
             Available = available,
+            HasManualPackage = packages.Any(p => PluginFormats.Supported.Any(f =>
+                p.Score(f, ReleasePackage.Current, ReleasePackage.Arm, manual: true) > 0)),
             Platforms = packages.Length == 0 ? hint.Platforms : platforms,
             DownloadOnly = asset == null ? SelectAsset(format, manual: true) : null
         };

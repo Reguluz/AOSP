@@ -43,7 +43,7 @@ public sealed partial class LibraryWindow : Window
         VerticalAlignment = VerticalAlignment.Center,
         Spacing = 15
     };
-    private readonly Button about, all, installed, updates, cards, rows, clear, check, add, settings, json, change, errors, emptyAction, badge;
+    private readonly Button about, available, unavailable, all, installed, updates, cards, rows, clear, check, add, settings, json, change, errors, emptyAction, badge;
     private Button selected;
     private readonly Dictionary<Button, ReleasePlatform> platforms = [];
     private ReleasePlatform platform;
@@ -88,16 +88,17 @@ public sealed partial class LibraryWindow : Window
         settings.FontSize = 21;
         badge = ButtonFor("", ShowUpdate, accent: true);
         badge.Height = 28;
-        var header = Columns("Auto,*,Auto,Auto", Rule(brand, new(0, 0, 1, 0), new(22, 0)), title, badge, settings);
-        AddRow(0, Rule(header, new(0, 0, 0, 1), new(0)));
-
+        badge.Margin = new(10, 0, 0, 0);
         Button Filter()
         {
             var button = ButtonFor("", null);
+            button.Padding = new(6, 0);
             button.Click += (_, _) => { selected = button; scroll.ScrollToHome(); Render(); };
             return button;
         }
-        selected = all = Filter();
+        selected = available = Filter();
+        unavailable = Filter();
+        all = Filter();
         installed = Filter();
         updates = Filter();
         foreach (var os in new[] { ReleasePlatform.Win, ReleasePlatform.Mac, ReleasePlatform.Linux })
@@ -112,6 +113,9 @@ public sealed partial class LibraryWindow : Window
             if (os == ReleasePlatform.Win) button.Margin = new(12, 0, 0, 0);
             platforms.Add(button, os);
         }
+        var header = Columns("Auto,*,Auto,Auto,Auto", Rule(brand, new(0, 0, 1, 0), new(22, 0)), title, Row([.. platforms.Keys]), badge, settings);
+        AddRow(0, Rule(header, new(0, 0, 0, 1), new(0)));
+
         check = Symbol("", Labels.Check, () => _ = Refresh());
         check.Content = new Avalonia.Controls.Shapes.Path
         {
@@ -150,7 +154,7 @@ public sealed partial class LibraryWindow : Window
         var slot = new Grid { Margin = new(14, 0, 12, 0), Children = { find } };
         slot.SizeChanged += (_, e) => find.Margin = new(Math.Max(0, e.NewSize.Width - 205), 0, 0, 0);
         search.TextChanged += (_, _) => Refilter();
-        var toolbar = Columns("Auto,*,Auto", Row([all, installed, updates, check, .. platforms.Keys]), slot, Row(cards, rows, add));
+        var toolbar = Columns("Auto,*,Auto", Row(available, unavailable, all, installed, updates, check), slot, Row(cards, rows, add));
         toolbar.Margin = new(22, 0);
         AddRow(1, toolbar);
         suiteCard = SuiteView.Card(p => new DesktopTile(p, library));
@@ -269,10 +273,12 @@ public sealed partial class LibraryWindow : Window
             _ = tile.LoadAsync(http, lifetime.Token, Render);
         }
         int count = library.Plugins.Count(p => p.HasUpdate);
+        available.Content = Labels.CompatibleCount(library.Plugins.Count(p => p.AvailableHere == true));
+        unavailable.Content = Labels.IncompatibleCount(library.Plugins.Count(p => p.AvailableHere == false));
         all.Content = Labels.AllCount(tiles.Count);
         installed.Content = Labels.InstalledCount(library.Plugins.Count(p => p.HasInstalledFiles));
         updates.Content = Labels.UpdateCount(count);
-        foreach (var button in new[] { all, installed, updates, cards, rows })
+        foreach (var button in new[] { available, unavailable, all, installed, updates, cards, rows })
             Highlight(button, button == selected || button == (compact ? rows : cards), button == updates && count > 0);
         foreach (var (button, os) in platforms) Highlight(button, os == platform, false);
         check.IsEnabled = !library.Checking && !appUpdate.Checking;
@@ -309,9 +315,10 @@ public sealed partial class LibraryWindow : Window
     {
         var query = search.Text?.Trim() ?? "";
         clear.IsVisible = search.Text?.Length > 0;
-        var candidates = library.Plugins.Where(p => selected == all ||
+        var candidates = library.Plugins.Where(p => selected == available ? p.AvailableHere == true :
+            selected == unavailable ? p.AvailableHere == false : selected == all ||
             (selected == installed ? p.HasInstalledFiles : p.HasUpdate)).Select(p => tiles[p]);
-        var matches = SuiteView.Filter(candidates, query, platform, selected == all, suiteCard);
+        var matches = SuiteView.Filter(candidates, query, platform, selected == all || selected == available, suiteCard);
         var index = 0;
         foreach (var tile in matches)
         {
@@ -329,7 +336,8 @@ public sealed partial class LibraryWindow : Window
         empty.IsVisible = items.Children.Count == 0;
         emptyText.Text = library.ConfigurationError != null ? Labels.BadConfig :
             query.Length > 0 || platform != ReleasePlatform.Unknown ? Labels.NoMatch : selected == updates ? Labels.UpToDate :
-            selected == installed ? Labels.NoLocal : Labels.NoSubscriptions;
+            selected == installed ? Labels.NoLocal : tiles.Count == 0 || selected == all ? Labels.NoSubscriptions :
+            library.Checking ? Labels.CheckingUpdates : selected == available ? Labels.NoAvailable : Labels.NoUnavailable;
         emptyAction.Content = library.ConfigurationError != null ? Labels.Reload : tiles.Count == 0 ? Labels.Subscribe : Labels.ViewAll;
     }
 

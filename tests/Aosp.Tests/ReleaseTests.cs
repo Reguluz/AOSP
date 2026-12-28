@@ -78,12 +78,24 @@ public static class ReleaseTests
         var client = new ReleaseClient(http);
         var raw = await client.GetLatestAsync(Repo, default);
         Check(raw.Platforms == ReleasePlatform.Win && (raw.Asset != null) == OperatingSystem.IsWindows(), "Use OS description on unlabelled files");
+        var status = new PluginStatus(Repo) { LocalVersion = "0" };
+        Check(status.AvailableHere == null, "Pending is not incompatible");
+        status.Release = raw;
+        Check(status.AvailableHere == OperatingSystem.IsWindows() && status.HasUpdate == OperatingSystem.IsWindows(),
+            "Windows-only Iriscope belongs in the unavailable list elsewhere");
+        status.Error = "offline";
+        Check(status.AvailableHere == null && !status.HasUpdate, "Failed checks do not classify stale releases");
+        status.Error = null;
         var installer = await client.GetLatestAsync(Repository.Parse("someone/installer"), default);
+        status.Release = installer;
+        Check(status.AvailableHere == true, "Manual installers are available on this device");
         Check(installer.Platforms == (ReleasePlatform.Win | ReleasePlatform.Mac | ReleasePlatform.Linux) && installer.Asset == null,
             "Show platforms even for download-only installers");
         Check(installer.DownloadOnly?.Name == (OperatingSystem.IsWindows() ? "Echo.msi" : OperatingSystem.IsMacOS() ? "Echo.dmg" : "Echo-linux.tar.gz"),
             "Native manual package");
         var label = await client.GetLatestAsync(Repository.Parse("someone/label"), default);
+        status.Release = label;
+        Check(status.AvailableHere == (OperatingSystem.IsLinux() && !ReleasePackage.Arm), "Honor CPU and platform");
         Check(label.Platforms == ReleasePlatform.Linux && (label.Asset != null) == (OperatingSystem.IsLinux() && !ReleasePackage.Arm),
             "Use asset label and ignore unrelated documents");
     }
