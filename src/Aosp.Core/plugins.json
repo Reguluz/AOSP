@@ -1,1 +1,113 @@
-{}
+{
+  "javelinmaxx/J-SONIC-AngTuner": {
+    "Icon": "J-SONIC-AngTuner.png",
+    "Zh": "按音阶修正独唱音高，可调节颤音保留量",
+    "En": "Scale-based vocal tuning with vibrato preservation",
+    "Ja": "ビブラートを残して歌声の音程を補正",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/ANG.png"
+  },
+  "javelinmaxx/J-SONIC-KuoStereo": {
+    "Icon": "J-SONIC-KuoStereo.png",
+    "Zh": "用 Haas 延迟和 Velvet 扩宽声场，分频监看立体声宽度",
+    "En": "Stereo widening with Haas delay and Velvet processing",
+    "Ja": "ハース効果とVelvet処理で音場を拡張",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/KuoStereo.png"
+  },
+  "javelinmaxx/J-SONIC-KuoVelvet": {
+    "Icon": "J-SONIC-KuoVelvet.png",
+    "Zh": "分三段调节声场宽度，保护鼓点等瞬态",
+    "En": "Multiband stereo widening with transient protection",
+    "Ja": "帯域別に音場を広げてアタックを維持",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/KuoVelvet.png"
+  },
+  "javelinmaxx/J-SONIC-LanReverb": {
+    "Icon": "J-SONIC-LanReverb.png",
+    "Zh": "提供经典、板式和 Bloom 混响，自动抑制反馈共振",
+    "En": "Classic, Plate and Bloom reverb with resonance control",
+    "Ja": "共振を抑えるClassic・Plate・Bloomリバーブ",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/LanReverb.png"
+  },
+  "javelinmaxx/J-SONIC-NianSaturator": {
+    "Icon": "J-SONIC-NianSaturator.png",
+    "Zh": "低频和高频分别调节，可选频谱激励或电子管饱和",
+    "En": "Two-band spectral excitation or tube saturation",
+    "Ja": "2帯域のスペクトル励起と真空管サチュレーション",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/NianSaturator.png"
+  },
+  "javelinmaxx/J-SONIC-QinSynth": {
+    "Icon": "J-SONIC-QinSynth.png",
+    "Zh": "每声部三个虚拟模拟振荡器，支持 1 至 16 复音",
+    "En": "Three-oscillator virtual analog synth with up to 16 voices",
+    "Ja": "3基の発振器を備えた最大16音のアナログモデリングシンセ",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/QinSynth.png"
+  },
+  "javelinmaxx/J-SONIC-RenTape": {
+    "Icon": "J-SONIC-RenTape.png",
+    "Zh": "用磁带饱和、慢速漂移和快速抖动模拟录放音色",
+    "En": "Tape recording, transport fluctuations and playback coloration",
+    "Ja": "テープ録再の音色と走行の揺れを再現",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/RenTape.png"
+  },
+  "javelinmaxx/J-SONIC-RenTransformer": {
+    "Icon": "J-SONIC-RenTransformer.png",
+    "Zh": "切换三种磁芯材料，用驱动和偏置调节失真",
+    "En": "Transformer saturation with three core materials and DC bias",
+    "Ja": "3種類のコア材とDCバイアスでトランスの飽和感を調整",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/RenTransformer.png"
+  },
+  "javelinmaxx/J-SONIC-ShunDeEsser": {
+    "Icon": "J-SONIC-ShunDeEsser.png",
+    "Zh": "宽带或分频压低齿音，可单独监听检测信号",
+    "En": "Wideband and split-band de-essing with detector monitoring",
+    "Ja": "検出音を試聴できる広帯域・分割帯域ディエッサー",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/ShunDeEsser.png"
+  },
+  "javelinmaxx/J-SONIC-TanTransient": {
+    "Icon": "J-SONIC-TanTransient.png",
+    "Zh": "分别塑造起音和延音，可用外部侧链触发",
+    "En": "Shape attack and sustain with optional external sidechain",
+    "Ja": "外部サイドチェイン対応のアタック・サステイン調整",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/Tan.png"
+  },
+  "javelinmaxx/J-SONIC-XuanPhase": {
+    "Icon": "J-SONIC-XuanPhase.png",
+    "Zh": "独立旋转高低频相位，可跟随瞬态自动调节",
+    "En": "Transient-guided phase rotation for low and high bands",
+    "Ja": "トランジェントに応じて低域と高域の位相を回転",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/XuanPhase.png"
+  },
+  "javelinmaxx/J-SONIC-YinyangCompressor": {
+    "Icon": "J-SONIC-YinyangCompressor.png",
+    "Zh": "提供 FET、VCA、可变 μ 和光学压缩，可叠加变压器染色",
+    "En": "FET, VCA, variable-mu and optical compression with optional transformer",
+    "Ja": "FET・VCA・可変μ・光学式を選べるコンプとトランス処理",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/YinyangCompressor.png"
+  },
+  "javelinmaxx/J-SONIC-ZaoDrive": {
+    "Icon": "J-SONIC-ZaoDrive.png",
+    "Zh": "五种失真模式，涵盖晶体管过载、二极管削波和波形折叠",
+    "En": "Five drive modes including transistor overdrive, clipping and wavefolding",
+    "Ja": "トランジスタ、クリッピング、波形折り返しなど5種の歪み",
+    "Source": "Icons/Render-JSonic.ps1",
+    "PaletteReference": "https://raw.githubusercontent.com/javelinmaxx/J-SONIC-Processor-Suite/master/docs/ui-refresh/ZaoDrive.png"
+  },
+  "hachysu/iriscope": {
+    "Icon": "iriscope.png",
+    "Zh": "按方位、频段、电平或距离隔离声音，可反选监听其余部分 · 免费闭源",
+    "En": "Isolate or exclude sounds by direction, frequency, level or depth · Proprietary freeware",
+    "Ja": "方向・周波数・音量・奥行きで音を抽出または除外 · 無料・非公開ソース",
+    "Source": "https://raw.githubusercontent.com/hachysu/iriscope/main/assets/Brand/Iriscope-Logo.png"
+  }
+}

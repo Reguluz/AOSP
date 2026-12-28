@@ -28,6 +28,7 @@ internal sealed class DesktopTile(PluginStatus plugin, PluginLibrary library) : 
 
     private Bitmap? avatar;
     private Image Image { get; set; } = new();
+    private PluginArt? fallback;
 
     public async Task LoadAsync(HttpClient http, CancellationToken token, Action changed)
     {
@@ -38,6 +39,7 @@ internal sealed class DesktopTile(PluginStatus plugin, PluginLibrary library) : 
             avatar?.Dispose();
             avatar = Bitmap.DecodeToWidth(stream, 128);
             Image.Source = avatar;
+            if (fallback != null) fallback.IsVisible = false;
         }
         catch (Exception) { /* Keep the offline badge. */ }
     }
@@ -45,12 +47,13 @@ internal sealed class DesktopTile(PluginStatus plugin, PluginLibrary library) : 
     public Control Artwork()
     {
         Image = new Image { Source = avatar };
+        fallback = new PluginArt(IsSuite, IsIris, Name) { IsVisible = avatar == null };
         return new Grid
         {
             Width = IconSize,
             Height = IconSize,
             Children =
-            { new PluginArt(IsSuite, IsIris, Name), Image }
+            { fallback, Image }
         };
     }
 }
