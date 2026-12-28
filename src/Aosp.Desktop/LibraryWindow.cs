@@ -113,9 +113,6 @@ public sealed partial class LibraryWindow : Window
             if (os == ReleasePlatform.Win) button.Margin = new(12, 0, 0, 0);
             platforms.Add(button, os);
         }
-        var header = Columns("Auto,*,Auto,Auto,Auto", Rule(brand, new(0, 0, 1, 0), new(22, 0)), title, Row([.. platforms.Keys]), badge, settings);
-        AddRow(0, Rule(header, new(0, 0, 0, 1), new(0)));
-
         check = Symbol("", Labels.Check, () => _ = Refresh());
         check.Content = new Avalonia.Controls.Shapes.Path
         {
@@ -137,8 +134,12 @@ public sealed partial class LibraryWindow : Window
             StrokeThickness = 1,
             [!Avalonia.Controls.Shapes.Shape.StrokeProperty] = rows[!ForegroundProperty]
         };
+        cards.Margin = new(12, 0, 0, 0);
+        var header = Columns("Auto,*,Auto,Auto,Auto", Rule(brand, new(0, 0, 1, 0), new(22, 0)),
+            title, Row([.. platforms.Keys, cards, rows]), badge, settings);
+        AddRow(0, Rule(header, new(0, 0, 0, 1), new(0)));
+
         add = ButtonFor("", Subscribe, accent: true);
-        add.Margin = new(14, 0, 0, 0);
         clear = Symbol("×", Labels.Clear, search.Clear, true);
         clear.HorizontalAlignment = HorizontalAlignment.Right;
         clear.Width = 28;
@@ -154,7 +155,7 @@ public sealed partial class LibraryWindow : Window
         var slot = new Grid { Margin = new(14, 0, 12, 0), Children = { find } };
         slot.SizeChanged += (_, e) => find.Margin = new(Math.Max(0, e.NewSize.Width - 205), 0, 0, 0);
         search.TextChanged += (_, _) => Refilter();
-        var toolbar = Columns("Auto,*,Auto", Row(available, unavailable, all, installed, updates, check), slot, Row(cards, rows, add));
+        var toolbar = Columns("Auto,*,Auto", Row(available, unavailable, all, installed, updates, check), slot, add);
         toolbar.Margin = new(22, 0);
         AddRow(1, toolbar);
         suiteCard = SuiteView.Card(p => new DesktopTile(p, library));

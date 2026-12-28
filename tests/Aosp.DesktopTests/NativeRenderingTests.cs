@@ -179,7 +179,7 @@ internal static class NativeRenderingTests
                 return new(HttpStatusCode.NotModified);
             return new(HttpStatusCode.OK)
             {
-                Content = new StringContent("""[{"tag_name":"v0.0.0","assets":[]}]""")
+                Content = new StringContent("""[{"tag_name":"v0.0.0","assets":[{"name":"Demo-macos-universal-VST3.zip","size":2668158}]}]""")
             };
         }
     }

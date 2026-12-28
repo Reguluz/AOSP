@@ -286,8 +286,9 @@ try
     window.UpdateLayout();
     if (Tiles().Length != 1 || Tiles()[0].DataContext is not PluginTileState { Name: "Kuo Stereo" })
         throw new Exception("Default view should show only local packages");
-    if (Controls<TextBox>().Single(t => t.Watermark == Labels.Search).Bounds.Width < 80)
-        throw new Exception("Search too narrow");
+    var searchWidth = Controls<TextBox>().Single(t => t.Watermark == Labels.Search).Bounds.Width;
+    if (searchWidth < 80)
+        throw new Exception($"Search too narrow: {searchWidth} at window width {window.Bounds.Width}");
     Click(Labels.IncompatibleCount(1));
     if (Tiles().Length != 1 || Tiles()[0].DataContext is not PluginTileState foreign ||
         foreign.Name != "Iriscope" || foreign.State != Labels.NotAvailable || foreign.Action != Labels.ViewRelease)
