@@ -26,6 +26,7 @@ internal static class Program
         var root = Directory.CreateTempSubdirectory("AOSP-layout-");
         try
         {
+            CrashReportTests.Run(root.FullName).GetAwaiter().GetResult();
             var app = new LayoutApp
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown,

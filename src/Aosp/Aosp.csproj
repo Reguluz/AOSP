@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <StartupObject>Aosp.CrashReports</StartupObject>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -11,12 +12,19 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <SubscriptionDefaults>$(MSBuildProjectDirectory)\..\Aosp.Core\subscriptions.json</SubscriptionDefaults>
   </PropertyGroup>
+  <!-- Older Windows builds can fail in CoreCLR before Main when CET is enabled. -->
+  <PropertyGroup Condition="'$(AospWin10Compat)' == 'true'">
+    <CetCompat>false</CetCompat>
+    <DefineConstants>$(DefineConstants);AOSP_WIN10_COMPAT</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
     <ProjectReference Include="..\Aosp.Core\Aosp.Core.csproj" />
+    <EmbeddedResource Include="../../.artifacts/feishu-webhook.txt" LogicalName="Aosp.Webhook"
+                      Condition="Exists('../../.artifacts/feishu-webhook.txt')" />
     <Resource Include="Assets\Aosp.ico" />
     <InternalsVisibleTo Include="Aosp.LayoutTests"/>
   </ItemGroup>

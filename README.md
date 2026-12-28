@@ -7,6 +7,7 @@ AOSP 是一款轻量级音频插件管理器，支持从 GitHub、GitLab 和 Cod
 ## 快速开始
 
 - **Windows x64**：从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载 `win-x64.zip` 解压到可写目录并运行 `AOSP.exe`（无需 .NET 运行时）。
+- **Windows 10 x64 兼容版**：如果标准版在较旧的 Windows 10 上启动时崩溃，请尝试 `win10-x64.zip`。退出 AOSP 后只替换 `AOSP.exe`，保留 `subscriptions.json`。兼容版为 AOSP 关闭了 CET，后续也会更新到兼容版。标准版能正常运行时，请优先使用标准版。
 - **macOS（Apple Silicon / Intel）**：从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载对应架构的 `macos-*.zip`，解压得到 `AOSP.app` 后拖入“应用程序”。首次打开时，如果 macOS 因无法验证 AOSP 而拦截启动，请先按下方说明核对下载来源和校验值，再前往“系统设置 → 隐私与安全性”，为 AOSP 手动选择**“仍要打开”**。
 - **Linux（x64 / arm64）**：从 [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) 下载 `linux-*.tar.gz`，解压后直接运行 `./AOSP`（也可自行通过 .NET 10 SDK 运行 `dotnet run --project src/Aosp.Desktop`）。
 

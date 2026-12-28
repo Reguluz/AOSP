@@ -36,6 +36,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        CrashReports.Stage = "startup";
         base.OnStartup(e);
         if (e.Args.FirstOrDefault() == "--install-elevated")
         {
@@ -65,29 +66,38 @@ public partial class App : Application
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AOSP");
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"AOSP/{CurrentVersion}");
             var releases = PluginFormats.Supported.ToDictionary(f => f, f => new ReleaseClient(http, f));
+#if AOSP_WIN10_COMPAT
+            var updates = ReleaseClient.ForAppUpdates(http, "win10-x64");
+#else
             var updates = ReleaseClient.ForAppUpdates(http);
+#endif
             async Task<PluginRelease> Lookup(ReleaseClient client, Repository repo, CancellationToken token)
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(TimeSpan.FromSeconds(25));
                 return await client.GetLatestAsync(repo, deadline.Token);
             }
+            CrashReports.Stage = "library";
             Configure(new LibraryStore(data, AppContext.BaseDirectory),
                 (format, repo, token) => Lookup(releases[format], repo, token),
                 updateLookup: (repo, token) => Lookup(updates, repo, token));
+            CrashReports.Stage = "tray";
             CreateTray();
             wakeListener = ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => Dispatcher.InvokeAsync(ShowLauncher),
                 null, Timeout.Infinite, false);
             timer.Tick += (_, _) => Refresh();
+            CrashReports.Stage = background ? "background" : "window";
             if (!background) ShowLauncher();
             else
             {
                 SetVisibility(false);
                 Refresh();
             }
+            CrashReports.Stage = "running";
         }
         catch (Exception ex)
         {
+            CrashReports.Capture(ex);
             MessageBox.Show(ex.Message, Labels.StartupFailed, MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
@@ -270,6 +280,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        CrashReports.Stage = "exit";
         Exiting = true;
         timer.Stop();
         wakeListener?.Unregister(null);
