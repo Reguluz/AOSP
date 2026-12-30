@@ -73,10 +73,15 @@ internal static class Program
             window.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (window.SettingsPanel.Visibility != Visibility.Visible || window.AutoDownload.IsChecked != true ||
                 !Equals(window.StartAtLogin.Content, Labels.Login)) throw new Exception("Missing download and login options");
+            if (window.SettingsActions.Visibility != Visibility.Visible ||
+                window.RepositoryLink.NavigateUri?.AbsoluteUri != AppUpdateChecker.DefaultRepository.Url)
+                throw new Exception("Settings must link to the AOSP repository");
             window.AutoDownload.IsChecked = false;
             window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!store.AutoDownload) throw new Exception("Cancel must not change download preferences");
             window.ShowAppUpdateDialog();
+            if (window.SettingsActions.Visibility != Visibility.Collapsed)
+                throw new Exception("Settings actions visible in app update dialog");
             if (window.Overlay.Visibility != Visibility.Visible || window.DialogTitle.Text != Labels.AppUpdateTitle ||
                 !window.Message.Text.Contains("AOSP-v1.2.0-win-x64.zip") || !Equals(window.AcceptButton.Content, Labels.InstallApp))
                 throw new Exception("App update dialog content mismatch");

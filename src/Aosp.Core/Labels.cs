@@ -81,6 +81,7 @@ public static class Labels
     public static string Latest => Pick("最新版本", "Latest", "最新版");
     public static string Size => Pick("下载大小", "Download", "サイズ");
     public static string Settings => Pick("设置", "Settings", "設定");
+    public static string GitHubRepository => Pick("GitHub 仓库", "GitHub repository", "GitHub リポジトリ");
     public static string Minimize => Pick("最小化到托盘", "Minimize to tray", "トレイに最小化");
     public static string Maximize => Pick("最大化", "Maximize", "最大化");
     public static string Close => Pick("关闭到托盘", "Close to tray", "トレイに格納");

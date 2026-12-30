@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Navigation;
 using Aosp.Core;
 using Microsoft.Win32;
 
@@ -36,6 +37,7 @@ public partial class MainWindow : Window
         this.app = app;
         suiteCard = SuiteView.Card(p => new PluginTile(p, Library, app.Http));
         InitializeComponent();
+        RepositoryLink.NavigateUri = new Uri(AppUpdate.Repository.Url);
         ApplyLanguage();
         selected = All;
         Items.ItemTemplate = (DataTemplate)Resources["CardTemplate"];
@@ -59,6 +61,7 @@ public partial class MainWindow : Window
         Resources["Labels.Latest"] = Labels.Latest;
         Resources["Labels.Size"] = Labels.Size;
         Resources["Labels.Settings"] = Labels.Settings;
+        Resources["Labels.GitHubRepository"] = Labels.GitHubRepository;
         Resources["Labels.Minimize"] = Labels.Minimize;
         Resources["Labels.Maximize"] = Labels.Maximize;
         Resources["Labels.Close"] = Labels.Close;
@@ -224,6 +227,12 @@ public partial class MainWindow : Window
     private static PluginTile Tile(object sender) => (PluginTile)((Button)sender).DataContext;
 
     private void Visit(object sender, RoutedEventArgs e) => Open(Tile(sender).Plugin.Repository.Url);
+
+    private void OpenRepository(object sender, RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        Open(e.Uri.AbsoluteUri);
+    }
 
     private void Open(string url)
     {
@@ -563,7 +572,7 @@ public partial class MainWindow : Window
         confirm = onAccept;
         Message.Text = text;
         Message.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-        SettingsPanel.Visibility = ExitButton.Visibility = panel == SettingsPanel ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = SettingsActions.Visibility = panel == SettingsPanel ? Visibility.Visible : Visibility.Collapsed;
         AddPanel.Visibility = panel == AddPanel ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.Visibility = onAccept == null ? Visibility.Collapsed : Visibility.Visible;
         DialogError.Visibility = Visibility.Collapsed;

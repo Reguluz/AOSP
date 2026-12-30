@@ -45,6 +45,12 @@ try
             throw new Exception("Render dialog paragraphs separately to avoid runaway text layout");
         window.UpdateLayout();
     }
+    void CheckRepositoryLink(string label)
+    {
+        var link = Controls<HyperlinkButton>().Single(b => b.IsEffectivelyVisible && Equals(b.Content, label));
+        if (link.NavigateUri?.AbsoluteUri != AppUpdateChecker.DefaultRepository.Url)
+            throw new Exception("Settings must link to the AOSP repository");
+    }
     void Click(string label)
     {
         var visible = Controls<Button>().Where(b => b.IsEffectivelyVisible);
@@ -55,11 +61,14 @@ try
     }
     Click("AOSP");
     CheckDialogLayout();
+    if (Controls<HyperlinkButton>().Any(b => b.IsEffectivelyVisible && Equals(b.Content, Labels.GitHubRepository)))
+        throw new Exception("Settings link visible in About");
     if (!Controls<TextBlock>().Any(t => t.Text?.Contains("每个项目均保留原有许可证") == true))
         throw new Exception("Chinese project agreement");
     Click("知道了");
     TextBox PathBox(string format) => Controls<TextBox>().Single(t => t.Watermark == $"{format} 安装目录");
     Click("设置");
+    CheckRepositoryLink("GitHub 仓库");
     if (Controls<CheckBox>().Single(b => Equals(b.Content, Labels.AutoDownload)).IsChecked != true ||
         !Controls<CheckBox>().Any(b => Equals(b.Content, Labels.Login)))
         throw new Exception("Startup and native download choices");
@@ -100,6 +109,7 @@ try
     window = new LibraryWindow(new LibraryStore(root.FullName, root.FullName));
     window.Show();
     Click("Settings");
+    CheckRepositoryLink("GitHub repository");
     if (Controls<ComboBox>().Single().SelectedIndex != 1) throw new Exception("Language after restart");
     Controls<ComboBox>().Single().SelectedIndex = 0;
     Click("Cancel");
@@ -160,6 +170,7 @@ try
         throw new Exception("Japanese agreement or update status missing");
     Click("OK");
     Click("設定");
+    CheckRepositoryLink("GitHub リポジトリ");
     Controls<ComboBox>().Single().SelectedIndex = 0;
     Click("設定を保存");
     if (store.Language != "zh-CN" || window.Title != "AOSP · 插件管理器") throw new Exception("Switch back from Japanese");

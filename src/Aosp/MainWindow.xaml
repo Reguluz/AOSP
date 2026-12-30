@@ -357,7 +357,15 @@
                 </ScrollViewer>
                 <Border Grid.Row="2" Padding="18,13,22,14" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Stroke}">
                     <Grid>
-                        <Button HorizontalAlignment="Left" x:Name="ExitButton" Style="{StaticResource Plain}" Click="Exit" Content="{DynamicResource Labels.Quit}"/>
+                        <StackPanel x:Name="SettingsActions" Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Button Style="{StaticResource Plain}" Click="Exit" Content="{DynamicResource Labels.Quit}"/>
+                            <TextBlock VerticalAlignment="Center" Margin="16,0,0,0">
+                                <Hyperlink x:Name="RepositoryLink" Foreground="{StaticResource Link}" RequestNavigate="OpenRepository"
+                                           ToolTip="{Binding NavigateUri, RelativeSource={RelativeSource Self}}">
+                                    <Run Text="{DynamicResource Labels.GitHubRepository}"/>
+                                </Hyperlink>
+                            </TextBlock>
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="{DynamicResource Labels.Cancel}" x:Name="CancelButton" MinWidth="78" Padding="12,0" Click="Dismiss" Margin="0,0,10,0"/>
                             <Button x:Name="AcceptButton" Click="Accept" MinWidth="92" Style="{StaticResource Accent}" IsDefault="True"/>

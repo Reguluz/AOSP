@@ -54,8 +54,19 @@ public sealed partial class LibraryWindow
         cancel.Margin = new(0, 0, 10, 0);
         cancel.IsVisible = confirm != null;
         var quit = ButtonFor(Labels.Quit, () => { Dismiss(); Quit(); }, true);
-        quit.IsVisible = preferences;
-        var footer = Rule(Columns("*,Auto,Auto", quit, cancel, ok), new(0, 1, 0, 0), new(18, 13, 22, 14));
+        var repository = new HyperlinkButton
+        {
+            Content = Labels.GitHubRepository,
+            NavigateUri = new Uri(appUpdate.Repository.Url),
+            Foreground = Link,
+            Margin = new(16, 0, 0, 0),
+            Padding = new(0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(repository, appUpdate.Repository.Url);
+        var settingsActions = Row(quit, repository);
+        settingsActions.IsVisible = preferences;
+        var footer = Rule(Columns("*,Auto,Auto", settingsActions, cancel, ok), new(0, 1, 0, 0), new(18, 13, 22, 14));
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(footer, Dock.Bottom);
         var content = new StackPanel { Margin = new(22, 18), Spacing = 12, Children = { body, error } };
