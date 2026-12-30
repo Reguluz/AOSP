@@ -7,6 +7,7 @@ AOSP は GitHub・GitLab・Codeberg からオーディオプラグインの更�
 ## クイックスタート
 
 - **Windows x64**：[GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) から `win-x64.zip` をダウンロードし、書き込み可能なフォルダへ展開して `AOSP.exe` を実行します（.NET ランタイム不要）。
+- **Windows 10 x64 互換版**：古い Windows 10 で通常版が起動時にクラッシュする場合は、`win10-x64.zip` をお試しください。AOSP を終了し、`subscriptions.json` は残して `AOSP.exe` だけを置き換えます。互換版では AOSP の CET が無効になり、更新時も互換版が選ばれます。通常版が動作する場合は通常版を推奨します。
 - **macOS（Apple Silicon / Intel）**：[GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) から対応する `macos-*.zip` をダウンロードし、展開した `AOSP.app` を「アプリケーション」へ移動します。初回起動時に macOS が AOSP を検証できず起動をブロックした場合は、下記の手順で配布元とチェックサムを確認してください。その後、「システム設定 → プライバシーとセキュリティ」で AOSP の**「このまま開く」**を手動で選択してください。
 - **Linux（x64 / arm64）**：[GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) から `linux-*.tar.gz` をダウンロード・展開し、`./AOSP` を実行します（.NET 10 SDK で `dotnet run --project src/Aosp.Desktop` から起動することもできます）。
 
@@ -21,6 +22,8 @@ AOSP は GitHub・GitLab・Codeberg からオーディオプラグインの更�
 例外は AOSP のみに適用されます。破損やコンピュータへの危害を示す警告が出た場合は中止してください。[Apple サポート](https://support.apple.com/ja-jp/102445)も参照してください。
 
 ## 使い方
+
+初期表示の **利用可能** には、最新リリースにこの端末の OS と CPU に対応するパッケージがあるプラグインが表示されます。手動インストールが必要なものも含みます。**利用不可** には対応パッケージが見つからなかった購読が、**すべて** には確認中や確認に失敗した購読も表示されます。
 
 1. **設定**から表示言語の切り替え、対象フォーマットの選択、導入フォルダの指定ができます（Windows の VST3 初期パスは `C:\Program Files\Common Files\VST3`）。
 2. **購読追加**からリポジトリ URL を登録します（「JSON 編集」で `subscriptions.json` を直接編集し **F5** で再読み込みも可能）。**インストール**や**更新**の前に DAW を終了し、完了後にプラグインを再スキャンしてください。

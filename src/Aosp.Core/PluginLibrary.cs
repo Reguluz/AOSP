@@ -8,7 +8,11 @@ public sealed class PluginStatus(Repository repository)
     internal bool HasOtherInstalledFiles { get; set; }
     public bool HasInstalledFiles => LocalVersion != null || HasOtherInstalledFiles;
     public string? Error { get; internal set; }
-    public bool HasUpdate => Error == null && LocalVersion != null && Release != null &&
+    // A failed lookup cannot establish compatibility, even if a previous release is cached.
+    public bool? AvailableHere => Error != null || Release == null ? null :
+        Release.Asset != null || Release.DownloadOnly != null || Release.Available?.Values.Any(a => a != null) == true ||
+        Release.HasManualPackage;
+    public bool HasUpdate => AvailableHere == true && LocalVersion != null && Release != null &&
         !string.Equals(Normalize(LocalVersion), Normalize(Release.Version), StringComparison.OrdinalIgnoreCase);
 
     private static string Normalize(string tag)

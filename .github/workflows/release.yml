@@ -39,10 +39,21 @@ jobs:
             dotnet run --project "tests/$suite"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Configure Windows crash reports
+        shell: pwsh
+        env:
+          WEBHOOK: ${{ secrets.AOSP_FEISHU_WEBHOOK }}
+        run: |
+          if ($env:WEBHOOK) {
+            New-Item -ItemType Directory -Force .artifacts | Out-Null
+            Set-Content .artifacts/feishu-webhook.txt $env:WEBHOOK -Encoding ascii
+          } else {
+            Write-Warning 'AOSP Bugreport will only be stored locally'
+          }
       - name: Package Windows x64
         shell: pwsh
         run: |
-          $argsList = @('scripts/package-release.py', '--targets', 'win-x64', '--output', 'dist-release')
+          $argsList = @('scripts/package-release.py', '--targets', 'win-x64', 'win10-x64', '--output', 'dist-release')
           if ($env:PACKAGE_VERSION) { $argsList += @('--version', $env:PACKAGE_VERSION) }
           python @argsList
       - uses: actions/upload-artifact@v4

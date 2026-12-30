@@ -213,6 +213,9 @@
                 </Button>
             </Border>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button x:Name="Win" Content="Win" Padding="9,0" Margin="12,0,0,0" Click="FilterPlatform"/>
+                <Button x:Name="Mac" Content="Mac" Padding="9,0" Click="FilterPlatform"/>
+                <Button x:Name="Linux" Content="Linux" Margin="0,0,10,0" Padding="9,0" Click="FilterPlatform"/>
                 <Button x:Name="AppUpdateButton" Style="{StaticResource Accent}" Height="28" Padding="11,0" Margin="0,0,10,0"
                         VerticalAlignment="Center" Visibility="Collapsed" Click="ShowAppUpdate"
                         AutomationProperties.Name="{DynamicResource Labels.AppUpdateTitle}">
@@ -238,13 +241,12 @@
             <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal">
-            <Button x:Name="All" Content="{DynamicResource Labels.All}" Click="Filter"/>
-            <Button x:Name="Installed" Content="{DynamicResource Labels.Installed}" Click="Filter"/>
-            <Button x:Name="Updates" Content="{DynamicResource Labels.Updates}" Click="Filter"/>
+            <Button x:Name="Available" Padding="6,0" Click="Filter"/>
+            <Button x:Name="Unavailable" Padding="6,0" Click="Filter"/>
+            <Button x:Name="All" Padding="6,0" Content="{DynamicResource Labels.All}" Click="Filter"/>
+            <Button x:Name="Installed" Padding="6,0" Content="{DynamicResource Labels.Installed}" Click="Filter"/>
+            <Button x:Name="Updates" Padding="6,0" Content="{DynamicResource Labels.Updates}" Click="Filter"/>
             <Button x:Name="RefreshButton" Content="&#xE72C;" Style="{StaticResource IconButton}" Margin="12,0,0,0" Click="Refresh" ToolTip="{DynamicResource Labels.Refresh}" AutomationProperties.Name="{DynamicResource Labels.Check}"/>
-            <Button x:Name="Win" Content="Win" Padding="9,0" Margin="12,0,0,0" Click="FilterPlatform"/>
-            <Button x:Name="Mac" Content="Mac" Padding="9,0" Click="FilterPlatform"/>
-            <Button x:Name="Linux" Content="Linux" Padding="9,0" Click="FilterPlatform"/>
         </StackPanel>
         <Grid Grid.Column="1" Margin="12,0">
           <Grid HorizontalAlignment="Right" Width="{Binding ActualWidth,RelativeSource={RelativeSource AncestorType=Grid}}" MaxWidth="205">

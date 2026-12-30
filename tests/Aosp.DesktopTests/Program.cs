@@ -194,6 +194,9 @@ try
     }
     Border[] Tiles() => Controls<Border>().Where(b => b.DataContext is PluginTileState && b.Parent is Avalonia.Controls.Primitives.UniformGrid).ToArray();
     WaitFor(() => Controls<Button>().Any(b => Equals(b.Content, Labels.UpdateCount(1))));
+    Click(Labels.IncompatibleCount(0));
+    if (Tiles().Length != 0) throw new Exception("Compatible releases shown as unavailable");
+    Click(Labels.CompatibleCount(2));
     if (Tiles().Length != 2 || Tiles()[1].DataContext is not PluginTileState { Updating: true, CanAct: true })
         throw new Exception("Expected two cards and one available update");
     void Capture(string name)
@@ -286,6 +289,23 @@ try
     Click(Labels.Settings);
     Capture("aosp-preferences-en.png");
     Click(Labels.Cancel);
+    window.Close();
+    window = new LibraryWindow(store, new DemoFeed { ForeignOnly = true }) { Width = 812 };
+    window.Show();
+    WaitFor(() => Controls<Button>().Any(b => Equals(b.Content, Labels.IncompatibleCount(1))) &&
+        Controls<Button>().Any(b => Equals(b.Content, Labels.CompatibleCount(1))));
+    window.UpdateLayout();
+    if (Tiles().Length != 1 || Tiles()[0].DataContext is not PluginTileState { Name: "Kuo Stereo" })
+        throw new Exception("Default view should show only local packages");
+    var searchWidth = Controls<TextBox>().Single(t => t.Watermark == Labels.Search).Bounds.Width;
+    if (searchWidth < 80)
+        throw new Exception($"Search too narrow: {searchWidth} at window width {window.Bounds.Width}");
+    Click(Labels.IncompatibleCount(1));
+    if (Tiles().Length != 1 || Tiles()[0].DataContext is not PluginTileState foreign ||
+        foreign.Name != "Iriscope" || foreign.State != Labels.NotAvailable || foreign.Action != Labels.ViewRelease)
+        throw new Exception("Foreign package missing or installable");
+    Click(Labels.AllCount(2));
+    if (Tiles().Length != 2) throw new Exception("All subscriptions should remain accessible");
     window.Close();
     // Use the bundled subscriptions to cover the full suite next to a standalone plugin.
     File.Delete(store.SubscriptionsPath);
@@ -391,13 +411,13 @@ try
     if (Labels.Language != Labels.English) throw new Exception("Uninstall language did not change to English");
     OpenUninstall();
     Click(Labels.Cancel);
+    Click(Labels.InstalledCount(1));
     uninstallFeed.FailLookup = true;
     Click(Labels.Settings);
     Controls<ComboBox>().Single().SelectedIndex = 2;
     Click(Labels.Save);
     WaitFor(() => Tiles()[0].DataContext is PluginTileState { Plugin.Error: not null, CanUninstall: true });
     if (Labels.Language != Labels.Japanese) throw new Exception("Uninstall language did not change to Japanese");
-    Click(Labels.InstalledCount(1));
     OpenUninstall();
     Click(Labels.Uninstall);
     WaitFor(() => Tiles().Length == 0 && Controls<Button>().Any(b => Equals(b.Content, Labels.InstalledCount(0))));
@@ -437,6 +457,7 @@ sealed class SelfUpdateFeed : HttpMessageHandler
 
 sealed class DemoFeed : HttpMessageHandler
 {
+    public bool ForeignOnly { get; init; }
     public bool FailDownload { get; set; }
     public bool FailLookup { get; set; }
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -449,6 +470,7 @@ sealed class DemoFeed : HttpMessageHandler
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
         bool suite = request.RequestUri.Segments[^2].TrimEnd('/').StartsWith("J-SONIC-");
         var platform = OperatingSystem.IsMacOS() ? "macos-universal" : OperatingSystem.IsWindows() ? "win-x64" : "linux";
+        if (ForeignOnly && !suite) platform = OperatingSystem.IsWindows() ? "macos-universal" : "win-x64";
         var version = suite ? "0.8.5" : "v1.1";
         var size = suite ? 2668158 : 4576256;
         var extra = suite ? (OperatingSystem.IsMacOS() ? """,{"name":"Demo-win-x64.zip"}""" : """,{"name":"Demo-macOS.zip"}""") : "";

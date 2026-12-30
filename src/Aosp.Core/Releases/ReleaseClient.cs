@@ -39,6 +39,7 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
             AppPackageSuffix = (runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier) switch
             {
                 "win-x64" => "win-x64.zip",
+                "win10-x64" => "win10-x64.zip",
                 "osx-x64" => "macos-x64.zip",
                 "osx-arm64" => "macos-arm64.zip",
                 "linux-x64" => "linux-x64.tar.gz",
@@ -291,6 +292,8 @@ public sealed class ReleaseClient(HttpClient http, PluginFormat format = PluginF
         var release = new PluginRelease(tag, page, prerelease, asset, icon)
         {
             Available = available,
+            HasManualPackage = packages.Any(p => PluginFormats.Supported.Any(f =>
+                p.Score(f, ReleasePackage.Current, ReleasePackage.Arm, manual: true) > 0)),
             Platforms = packages.Length == 0 ? hint.Platforms : platforms,
             DownloadOnly = asset == null ? SelectAsset(format, manual: true) : null
         };

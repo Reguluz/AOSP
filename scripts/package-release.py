@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import mmap
 import os
 import re
 import shutil
@@ -25,7 +26,7 @@ WPF_PROJECT = ROOT / "src" / "Aosp" / "Aosp.csproj"
 DESKTOP_PROJECT = ROOT / "src" / "Aosp.Desktop" / "Aosp.Desktop.csproj"
 SUBSCRIPTIONS_PATH = ROOT / "src" / "Aosp.Core" / "subscriptions.json"
 
-ALL_TARGETS = ("win-x64", "macos-arm64", "macos-x64", "linux-x64", "linux-arm64")
+ALL_TARGETS = ("win-x64", "win10-x64", "macos-arm64", "macos-x64", "linux-x64", "linux-arm64")
 
 ICNS_TYPES = {
     16: [b"icp4"],
@@ -146,8 +147,31 @@ def add_unix_zip_file(zf: zipfile.ZipFile, src: Path, arcname: str, mode: int) -
     zf.writestr(info, src.read_bytes())
 
 
-def package_windows(version: str, staging_root: Path, output_dir: Path) -> Path:
-    publish_dir = staging_root / "win-x64"
+def windows_cet_enabled(exe: Path) -> bool:
+    """Check the final x64 host, including any SDK changes made during bundling."""
+    with exe.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as image:
+        pe, = struct.unpack_from("<I", image, 0x3C)
+        machine, sections = struct.unpack_from("<HH", image, pe + 4)
+        if machine != 0x8664:
+            raise RuntimeError(f"Expected x64 host: {exe}")
+        optional_size, = struct.unpack_from("<H", image, pe + 20)
+        optional = pe + 24
+        # PE32+ data directory 6 is IMAGE_DIRECTORY_ENTRY_DEBUG.
+        debug, size = struct.unpack_from("<II", image, optional + 112 + 6 * 8)
+        for index in range(sections):
+            section = optional + optional_size + index * 40
+            length, rva, _, raw = struct.unpack_from("<IIII", image, section + 8)
+            if rva <= debug < rva + length:
+                for offset in range(0, size, 28):
+                    entry = raw + debug - rva + offset
+                    kind, count, _, pointer = struct.unpack_from("<IIII", image, entry + 12)
+                    if kind == 20 and count:  # IMAGE_DEBUG_TYPE_EX_DLLCHARACTERISTICS
+                        return bool(image[pointer] & 1)  # CET_COMPAT
+    raise RuntimeError(f"Missing CET metadata in {exe}")
+
+
+def package_windows(target: str, version: str, staging_root: Path, output_dir: Path) -> Path:
+    publish_dir = staging_root / target
     if publish_dir.exists():
         shutil.rmtree(publish_dir)
     run([
@@ -155,6 +179,8 @@ def package_windows(version: str, staging_root: Path, output_dir: Path) -> Path:
         "-c", "Release",
         f"-p:Version={version}",
         "-r", "win-x64",
+        "--artifacts-path", str(staging_root / (target + "-build")),
+        f"-p:AospWin10Compat={str(target == 'win10-x64').lower()}",
         "--self-contained", "true",
         "-p:PublishSingleFile=true",
         "-p:IncludeNativeLibrariesForSelfExtract=true",
@@ -171,7 +197,10 @@ def package_windows(version: str, staging_root: Path, output_dir: Path) -> Path:
     if not exe.exists():
         raise RuntimeError(f"Expected {exe} not found")
 
-    archive = output_dir / f"AOSP-v{version}-win-x64.zip"
+    if windows_cet_enabled(exe) != (target == "win-x64"):
+        raise RuntimeError(f"Incorrect CET flag for {target}")
+
+    archive = output_dir / f"AOSP-v{version}-{target}.zip"
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         zf.write(exe, "AOSP.exe")
         zf.write(subs, "subscriptions.json")
@@ -365,8 +394,8 @@ def main() -> int:
     produced: list[Path] = []
     try:
         for target in targets:
-            if target == "win-x64":
-                produced.append(package_windows(version, staging_root, output_dir))
+            if target in ("win-x64", "win10-x64"):
+                produced.append(package_windows(target, version, staging_root, output_dir))
             elif target == "macos-arm64":
                 produced.append(package_macos(target, "osx-arm64", version, icns_bytes, staging_root, output_dir))
             elif target == "macos-x64":

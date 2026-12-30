@@ -43,6 +43,14 @@ public static class AppUpdateTests
         try
         {
             await CheckUnixPackages(root);
+            var compat = root.CreateSubdirectory("win10").FullName;
+            await AppUpdater.PrepareAsync(http, asset with
+            {
+                Name = name.Replace("win-x64", "win10-x64"),
+                Url = asset.Url.Replace("win-x64", "win10-x64")
+            }, compat, default);
+            Check(File.ReadAllText(Path.Combine(compat, "AOSP.exe")) == "new" &&
+                !File.Exists(Path.Combine(compat, "subscriptions.json")), "Win10 update preserves subscriptions");
             var stage = root.CreateSubdirectory("stage").FullName;
             var next = Path.Combine(stage, "AOSP.exe");
             var target = Path.Combine(root.FullName, "AOSP.exe");
@@ -200,6 +208,7 @@ public static class AppUpdateTests
                 {"name":"AOSP-v1.2.0-linux-x64.tar.gz","size":32000000},
                 {"name":"AOSP-v1.2.0-macos-x64.zip","size":33000000},
                 {"name":"AOSP-v1.2.0-macos-arm64.zip","size":34000000},
+                {"name":"AOSP-v1.2.0-win10-x64.zip","size":29000000},
                 {"name":"AOSP-v1.2.0-win-x64.zip","size":30000000,"digest":"sha256:abc"}
               ]}
             ]
@@ -207,6 +216,7 @@ public static class AppUpdateTests
         foreach (var (rid, suffix, size) in new[]
         {
             ("win-x64", "win-x64.zip", 30000000),
+            ("win10-x64", "win10-x64.zip", 29000000),
             ("linux-arm64", "linux-arm64.tar.gz", 31000000),
             ("linux-x64", "linux-x64.tar.gz", 32000000),
             ("osx-x64", "macos-x64.zip", 33000000),

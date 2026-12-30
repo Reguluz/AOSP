@@ -26,6 +26,7 @@ internal static class Program
         var root = Directory.CreateTempSubdirectory("AOSP-layout-");
         try
         {
+            CrashReportTests.Run(root.FullName).GetAwaiter().GetResult();
             var app = new LayoutApp
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown,
@@ -65,6 +66,11 @@ internal static class Program
             if (window.AppUpdateButton.Visibility != Visibility.Visible || window.AppUpdateBadgeText.Text != "新版本 v1.2.0")
                 throw new Exception("App update badge missing after update check");
             CheckLayout(window, 1000, 525, "cards", args);
+            window.Unavailable.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Items.Items.Count != 0 || window.EmptyText.Text != Labels.NoUnavailable)
+                throw new Exception("Unavailable filter should exclude both Windows packages");
+            window.Available.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (window.Items.Items.Count != 2) throw new Exception("Available filter");
             window.Mac.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (window.Items.Items.Count != 1 || window.Items.Items[0] is not PluginTile { Name: "Kuo Stereo", Platforms: "Win · Mac" })
                 throw new Exception("Platform filter or display names");
@@ -294,6 +300,7 @@ internal static class Program
         await OpenUninstall();
         window.CancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+        window.All.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         offline(true);
         Labels.Use(Labels.Japanese);
         window.ApplyLanguage();
@@ -337,6 +344,8 @@ internal static class Program
         frame.Measure(new Size(width, height));
         frame.Arrange(new Rect(0, 0, width, height));
         frame.UpdateLayout();
+        if (window.Search.ActualWidth < 80)
+            throw new Exception($"Search too narrow: {window.Search.ActualWidth} in {name}");
         if (window.Items.Items.Count != 2 || !window.Items.HasItems || window.Items.ActualHeight < 100)
             throw new Exception($"Missing layout for {name}.");
         if (args is [var destination])

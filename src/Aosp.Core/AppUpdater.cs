@@ -95,7 +95,8 @@ public static class AppUpdater
             throw new InvalidDataException(asset.Name);
         }
         using var zip = new ZipArchive(file);
-        if (asset.Name.EndsWith("-win-x64.zip", StringComparison.Ordinal))
+        if (asset.Name.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase) ||
+            asset.Name.EndsWith("-win10-x64.zip", StringComparison.OrdinalIgnoreCase))
             (zip.GetEntry("AOSP.exe") ?? throw new InvalidDataException(asset.Name)).ExtractToFile(Path.Combine(stage, "AOSP.exe"));
         else
             zip.ExtractToDirectory(stage);
