@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -207,7 +208,44 @@ def package_windows(target: str, version: str, staging_root: Path, output_dir: P
     return archive
 
 
-def package_macos(target: str, rid: str, version: str, icns_bytes: bytes, staging_root: Path, output_dir: Path) -> Path:
+def create_macos_installer(bundle: Path, image: Path, arch: str) -> None:
+    # Only the native macOS release job needs dmgbuild. Keep cross-publishing ZIPs portable.
+    import dmgbuild
+
+    dmgbuild.build_dmg(str(image), "AOSP", settings={
+        "format": "UDZO",
+        "files": [str(bundle)],
+        "symlinks": {"Applications": "/Applications"},
+        "background": "builtin-arrow",
+        "window_rect": ((120, 120), (640, 240)),
+        "icon_locations": {"AOSP.app": (144, 116), "Applications": (496, 116)},
+        "icon_size": 112,
+        "text_size": 14,
+        "hide_extensions": ["AOSP.app"],
+        "icon": str(bundle / "Contents/Resources/AOSP.icns"),
+    })
+
+    # Validate the actual disk image before adding it to the release checksums.
+    run(["hdiutil", "verify", str(image)])
+    with tempfile.TemporaryDirectory() as mount:
+        run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, str(image)])
+        try:
+            root = Path(mount)
+            app = root / "AOSP.app"
+            binary = app / "Contents/MacOS/AOSP"
+            if not binary.is_file() or not os.access(binary, os.X_OK):
+                raise RuntimeError(f"Missing executable in {image.name}")
+            if (root / "Applications").readlink() != Path("/Applications"):
+                raise RuntimeError(f"Incorrect Applications shortcut in {image.name}")
+            if not (root / ".DS_Store").is_file() or not (root / ".background.tiff").is_file():
+                raise RuntimeError(f"Missing Finder layout in {image.name}")
+            run(["lipo", str(binary), "-verify_arch", arch])
+            run(["codesign", "--verify", "--deep", "--strict", str(app)])
+        finally:
+            run(["hdiutil", "detach", mount])
+
+
+def package_macos(target: str, rid: str, version: str, icns_bytes: bytes, staging_root: Path, output_dir: Path) -> list[Path]:
     publish_dir = staging_root / f"{target}-publish"
     bundle_dir = staging_root / target / "AOSP.app"
     for path in (publish_dir, staging_root / target):
@@ -281,7 +319,12 @@ def package_macos(target: str, rid: str, version: str, icns_bytes: bytes, stagin
             arc_name = file_path.relative_to(bundle_dir.parent).as_posix()
             is_exec = file_path.name in {"AOSP", "createdump"} or file_path.suffix == ".dylib"
             add_unix_zip_file(zf, file_path, arc_name, 0o755 if is_exec else 0o644)
-    return archive
+    # Existing clients download the ZIP for verified in-app updates.
+    if sys.platform != "darwin":
+        return [archive]
+    image = archive.with_suffix(".dmg")
+    create_macos_installer(bundle_dir, image, "arm64" if rid == "osx-arm64" else "x86_64")
+    return [archive, image]
 
 
 def package_linux(target: str, rid: str, version: str, png_bytes: bytes, staging_root: Path, output_dir: Path) -> Path:
@@ -397,9 +440,9 @@ def main() -> int:
             if target in ("win-x64", "win10-x64"):
                 produced.append(package_windows(target, version, staging_root, output_dir))
             elif target == "macos-arm64":
-                produced.append(package_macos(target, "osx-arm64", version, icns_bytes, staging_root, output_dir))
+                produced.extend(package_macos(target, "osx-arm64", version, icns_bytes, staging_root, output_dir))
             elif target == "macos-x64":
-                produced.append(package_macos(target, "osx-x64", version, icns_bytes, staging_root, output_dir))
+                produced.extend(package_macos(target, "osx-x64", version, icns_bytes, staging_root, output_dir))
             elif target == "linux-x64":
                 produced.append(package_linux(target, "linux-x64", version, png_bytes, staging_root, output_dir))
             elif target == "linux-arm64":
