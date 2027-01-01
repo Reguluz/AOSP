@@ -206,6 +206,8 @@ public static class AppUpdateTests
                 {"name":"AOSP-v1.2.0-linux-x64.zip","size":2},
                 {"name":"AOSP-v1.2.0-linux-arm64.tar.gz","size":31000000},
                 {"name":"AOSP-v1.2.0-linux-x64.tar.gz","size":32000000},
+                {"name":"AOSP-v1.2.0-macos-x64.dmg","size":35000000},
+                {"name":"AOSP-v1.2.0-macos-arm64.dmg","size":36000000},
                 {"name":"AOSP-v1.2.0-macos-x64.zip","size":33000000},
                 {"name":"AOSP-v1.2.0-macos-arm64.zip","size":34000000},
                 {"name":"AOSP-v1.2.0-win10-x64.zip","size":29000000},

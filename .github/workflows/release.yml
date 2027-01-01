@@ -81,13 +81,16 @@ jobs:
         run: |
           dotnet run --project tests/Aosp.DesktopTests -- --native-rendering
           dotnet run --project tests/Aosp.DesktopTests -- --native-rendering --software
-      - name: Package macOS arm64 & x64
+      - name: Install disk image tooling
+        run: python3 -m pip install dmgbuild==1.6.7
+      - name: Package and verify macOS arm64 & x64 installers and update archives
         run: |
           python3 scripts/package-release.py --targets macos-arm64 macos-x64 --output dist-release --version "$PACKAGE_VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT_PREFIX }}-macos
           path: |
+            dist-release/AOSP-*.dmg
             dist-release/AOSP-*.zip
             dist-release/SHA256SUMS.txt
 

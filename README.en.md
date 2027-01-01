@@ -8,12 +8,12 @@ AOSP is a lightweight audio plugin manager that tracks and installs releases fro
 
 - **Windows x64**: Download `win-x64.zip` from [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest), extract it to a writable folder, and run `AOSP.exe` (no .NET runtime required).
 - **Windows 10 x64 compatibility build**: If the standard build crashes at launch on older Windows 10 systems, try `win10-x64.zip`. Quit AOSP and replace only `AOSP.exe`, keeping `subscriptions.json`. This build opts AOSP out of CET and stays on the compatibility update channel. Prefer the standard build when it works.
-- **macOS (Apple Silicon / Intel)**: Download the matching `macos-*.zip` from [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest) and move `AOSP.app` to `/Applications`. If macOS blocks the first launch because it cannot verify AOSP, check the download source and checksum as described below. Then go to **System Settings → Privacy & Security** and manually select **Open Anyway** for AOSP.
+- **macOS (Apple Silicon / Intel)**: From [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest), choose `*-macos-arm64.dmg` for Apple Silicon or `*-macos-x64.dmg` for Intel. Open the DMG, drag **AOSP** onto **Applications**, eject the disk image, then launch AOSP from Applications. For older releases with only a ZIP, unzip it and drag `AOSP.app` into Applications. If macOS blocks the first launch because it cannot verify AOSP, check the download source and checksum as described below. Then go to **System Settings → Privacy & Security** and manually select **Open Anyway** for AOSP.
 - **Linux (x64 / arm64)**: Download `linux-*.tar.gz` from [GitHub Releases](https://github.com/Reguluz/AOSP/releases/latest), extract it, and run `./AOSP` (or build from source with the .NET 10 SDK via `dotnet run --project src/Aosp.Desktop`).
 
 ### First launch on macOS
 
-This build is ad-hoc signed and has not been notarized by Apple. If Apple cannot verify AOSP is free of malware, first check that the ZIP came from the official release above and its SHA-256 matches `SHA256SUMS.txt` for that release.
+This build is ad-hoc signed and has not been notarized by Apple. If Apple cannot verify AOSP is free of malware, first check that the DMG or ZIP came from the official release above and its SHA-256 matches `SHA256SUMS.txt` for that release.
 
 1. Double-click `AOSP.app` in Applications and click **Done** in the alert.
 2. Go to **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** for AOSP.
